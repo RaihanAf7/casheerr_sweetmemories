@@ -16,6 +16,25 @@ let db = null;
 let auth = null;
 let isAdmin = false;
 
+// Hanya email di daftar ini yang dianggap Admin (HARUS sama dengan email di Firebase Rules)
+const ADMIN_EMAILS = ["admin@sm.com"];
+const isAdminEmail = (email) => ADMIN_EMAILS.includes(String(email || "").trim().toLowerCase());
+
+// ID acak per perangkat/browser. Dipakai sebagai "folder pribadi" pesanan tamu di Firebase
+const DEVICE_ID_KEY = "sweet_memories_device_id";
+const LEGACY_DEVICE_ID = "legacy-orders-before-privacy-update";
+const getDeviceId = () => {
+    let id = null;
+    try { id = localStorage.getItem(DEVICE_ID_KEY); } catch (e) {}
+    if (!id || id.length < 20) {
+        const bytes = new Uint8Array(16);
+        (window.crypto || window.msCrypto).getRandomValues(bytes);
+        id = "dev-" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+        try { localStorage.setItem(DEVICE_ID_KEY, id); } catch (e) {}
+    }
+    return id;
+};
+
 try {
     if (typeof firebase !== "undefined") {
         firebase.initializeApp(firebaseConfig);
@@ -354,7 +373,10 @@ const deductStockForItems = (items) => {
 };
 
 // Hitung produk terlaris dari seluruh riwayat transaksi
-const computeBestSellerIds = () => {
+let publishedBestSellerIds = new Set();
+let lastPublishedBestJson = null;
+
+const computeBestSellersFromTransactions = () => {
     const qtyMap = {};
     transactions.forEach(trx => {
         (trx.items || []).forEach(item => {
@@ -370,6 +392,20 @@ const computeBestSellerIds = () => {
             .slice(0, BESTSELLER_TOP_N)
             .map(([pid]) => Number(pid))
     );
+};
+
+// Admin: hitung dari transaksi. Tamu: tidak boleh baca transaksi, jadi pakai daftar yang dipublikasikan admin
+const computeBestSellerIds = () => {
+    return (isAdmin || !db) ? computeBestSellersFromTransactions() : publishedBestSellerIds;
+};
+
+const publishBestSellers = () => {
+    if (!db || !isAdmin) return;
+    const ids = Array.from(computeBestSellersFromTransactions());
+    const json = JSON.stringify(ids);
+    if (json === lastPublishedBestJson) return;
+    lastPublishedBestJson = json;
+    db.ref("sweet_memories/bestSellers").set(ids.length ? ids : null);
 };
 
 // ==========================================================================
@@ -1422,6 +1458,7 @@ const updateAdminUI = () => {
     }
 
     const restrictedNavs = [
+        '.nav-link[data-page="history-page"]',
         '.nav-link[data-page="report-page"]',
         '.nav-link[data-page="settings-page"]'
     ];
@@ -1432,7 +1469,8 @@ const updateAdminUI = () => {
 
     const reportPage = document.getElementById("report-page");
     const settingsPage = document.getElementById("settings-page");
-    if (!isAdmin && ((reportPage && reportPage.classList.contains("active")) || (settingsPage && settingsPage.classList.contains("active")))) {
+    const historyPage = document.getElementById("history-page");
+    if (!isAdmin && ((reportPage && reportPage.classList.contains("active")) || (settingsPage && settingsPage.classList.contains("active")) || (historyPage && historyPage.classList.contains("active")))) {
         switchToPage("menu-page");
     }
 
@@ -1485,13 +1523,121 @@ const persistTransactions = () => {
     if (!isAdmin) return;
     localStorage.setItem("sweet_memories_transactions", JSON.stringify(transactions));
     if (db) db.ref("sweet_memories/transactions").set(transactions);
+    publishBestSellers();
 };
+
+// Path pesanan pending yang terakhir terbaca dari cloud (khusus Admin), dipakai untuk menghapus per-item
+let knownCloudPendingPaths = new Set();
 
 const persistPending = () => {
     localStorage.setItem("sweet_memories_pending", JSON.stringify(pendingOrders));
-    if (db) {
-        db.ref("sweet_memories/pendingOrders").set(pendingOrders);
+    if (db && isAdmin) {
+        const currentPaths = new Set(pendingOrders.map(o => o._path).filter(Boolean));
+        const removals = {};
+        knownCloudPendingPaths.forEach(p => {
+            if (!currentPaths.has(p)) removals[p] = null;
+        });
+        if (Object.keys(removals).length > 0) {
+            db.ref("sweet_memories/pendingOrders").update(removals);
+        }
     }
+};
+
+const isPendingOrderObject = (v) => !!v && typeof v === "object" && (Array.isArray(v.items) || typeof v.customer === "string");
+
+// Ratakan data cloud: {deviceId: {orderId: order}} (baru) atau {pushKey: order} / array (lama)
+const flattenPendingSnapshot = (cloud) => {
+    const out = [];
+    if (!cloud || typeof cloud !== "object") return out;
+    const entries = Array.isArray(cloud) ? cloud.map((v, i) => [String(i), v]) : Object.entries(cloud);
+    entries.forEach(([k, v]) => {
+        if (!v || typeof v !== "object") return;
+        if (isPendingOrderObject(v)) {
+            out.push({ ...v, _path: k });
+        } else {
+            Object.entries(v).forEach(([k2, o]) => {
+                if (isPendingOrderObject(o)) out.push({ ...o, _path: `${k}/${k2}` });
+            });
+        }
+    });
+    return out.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+};
+
+// Listener pesanan pending sesuai peran: Admin = semua pesanan, Tamu = hanya pesanan perangkat ini
+let pendingListener = { ref: null, handler: null, mode: null };
+
+const attachPendingListener = () => {
+    if (!db) return;
+    const mode = isAdmin ? "admin" : "guest";
+    if (pendingListener.mode === mode) return;
+
+    if (pendingListener.ref) pendingListener.ref.off("value", pendingListener.handler);
+    pendingListener.mode = mode;
+    knownCloudPendingPaths = new Set();
+
+    if (!isAdmin) {
+        // Buang cache pesanan milik perangkat lain (misal sisa sesi Admin di perangkat yang sama)
+        const myId = getDeviceId();
+        pendingOrders = pendingOrders.filter(o => o.deviceId === myId);
+        localStorage.setItem("sweet_memories_pending", JSON.stringify(pendingOrders));
+        updatePendingUI();
+    }
+
+    let isFirstLoad = true;
+    const path = isAdmin ? "sweet_memories/pendingOrders" : `sweet_memories/pendingOrders/${getDeviceId()}`;
+    pendingListener.ref = db.ref(path);
+    pendingListener.handler = (snapshot) => {
+        const newList = flattenPendingSnapshot(snapshot.val());
+        if (isAdmin) knownCloudPendingPaths = new Set(newList.map(o => o._path));
+
+        if (!isFirstLoad && isAdmin && newList.length > pendingOrders.length) {
+            const latest = newList[newList.length - 1];
+            showWebToast(
+                `Pesanan baru dari ${latest.customer || "Pelanggan"} (${formatRupiah(latest.total)}) masuk ke antrean!`,
+                "Pesanan Baru Masuk",
+                "info"
+            );
+        }
+        isFirstLoad = false;
+        pendingOrders = newList;
+        localStorage.setItem("sweet_memories_pending", JSON.stringify(pendingOrders));
+        updatePendingUI();
+    };
+    pendingListener.ref.on("value", pendingListener.handler, (err) => console.warn("Pending listener:", err && err.message));
+};
+
+// Listener riwayat transaksi: HANYA Admin
+let transactionsListener = { ref: null, handler: null };
+
+const attachTransactionsListener = () => {
+    if (!db) return;
+    if (!isAdmin) {
+        if (transactionsListener.ref) {
+            transactionsListener.ref.off("value", transactionsListener.handler);
+            transactionsListener.ref = null;
+        }
+        if (transactions.length > 0) {
+            transactions = [];
+            try { localStorage.removeItem("sweet_memories_transactions"); } catch (e) {}
+        }
+        return;
+    }
+    if (transactionsListener.ref) return;
+
+    transactionsListener.ref = db.ref("sweet_memories/transactions");
+    transactionsListener.handler = (snapshot) => {
+        const cloudData = snapshot.val();
+        transactions = cloudData ? (Array.isArray(cloudData) ? cloudData : Object.values(cloudData)) : [];
+        localStorage.setItem("sweet_memories_transactions", JSON.stringify(transactions));
+        syncAllViews();
+        publishBestSellers();
+    };
+    transactionsListener.ref.on("value", transactionsListener.handler, (err) => console.warn("Transactions listener:", err && err.message));
+};
+
+const applyRoleListeners = () => {
+    attachPendingListener();
+    attachTransactionsListener();
 };
 
 const initRealtimeCloudSync = () => {
@@ -1514,30 +1660,13 @@ const initRealtimeCloudSync = () => {
         }
     });
 
-    db.ref("sweet_memories/transactions").on("value", (snapshot) => {
-        const cloudData = snapshot.val();
-        transactions = cloudData ? (Array.isArray(cloudData) ? cloudData : Object.values(cloudData)) : [];
-        localStorage.setItem("sweet_memories_transactions", JSON.stringify(transactions));
-        syncAllViews();
-    });
+    db.ref("sweet_memories/bestSellers").on("value", (snap) => {
+        const v = snap.val();
+        publishedBestSellerIds = new Set(v ? Object.values(v).map(Number) : []);
+        renderMenu();
+    }, () => {});
 
-    let isFirstPendingLoad = true;
-    db.ref("sweet_memories/pendingOrders").on("value", (snapshot) => {
-        const cloudPending = snapshot.val();
-        const newList = cloudPending ? (Array.isArray(cloudPending) ? cloudPending : Object.values(cloudPending)) : [];
-        if (!isFirstPendingLoad && isAdmin && newList.length > pendingOrders.length) {
-            const latest = newList[newList.length - 1];
-            showWebToast(
-                `Pesanan baru dari ${latest.customer || "Pelanggan"} (${formatRupiah(latest.total)}) masuk ke antrean!`,
-                "Pesanan Baru Masuk",
-                "info"
-            );
-        }
-        isFirstPendingLoad = false;
-        pendingOrders = newList;
-        localStorage.setItem("sweet_memories_pending", JSON.stringify(pendingOrders));
-        updatePendingUI();
-    });
+    applyRoleListeners();
 
     db.ref("sweet_memories/catalog").on("value", (snapshot) => {
         const cloudCatalog = snapshot.val();
@@ -2265,7 +2394,7 @@ const closeMobileDrawers = () => {
 };
 
 const switchToPage = (targetPage) => {
-    if ((targetPage === "settings-page" || targetPage === "report-page") && !isAdmin) {
+    if ((targetPage === "settings-page" || targetPage === "report-page" || targetPage === "history-page") && !isAdmin) {
         showWebAlert("Akses ditolak! Halaman ini hanya dapat dibuka oleh Admin.", "Akses Ditolak", "error");
         return;
     }
@@ -2716,7 +2845,13 @@ const initEventListeners = () => {
 
     if (auth) {
         auth.onAuthStateChanged((user) => {
-            isAdmin = !!user;
+            const allowed = !!user && isAdminEmail(user.email);
+            if (user && !allowed) {
+                auth.signOut();
+                showWebAlert("Akun ini tidak memiliki akses Admin.", "Akses Ditolak", "error");
+            }
+            isAdmin = allowed;
+            applyRoleListeners();
             updateAdminUI();
             syncAllViews();
         });
@@ -2827,16 +2962,18 @@ const initEventListeners = () => {
             id: String(queueNo),
             uid: makeUid(),
             queueNo,
+            deviceId: getDeviceId(),
+            createdAt: Date.now(),
             time: now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
             customer,
             type: currentOrderType,
-            items: cart.map(i => ({ ...i })),
+            items: cart.map(({ img, stock, ...rest }) => ({ ...rest })),
             total,
             status: "PENDING"
         };
 
         if (db) {
-            db.ref("sweet_memories/pendingOrders").push(newOrder)
+            db.ref(`sweet_memories/pendingOrders/${newOrder.deviceId}/${newOrder.uid}`).set(newOrder)
                 .then(() => {
                     cart = [];
                     if (custInput) custInput.value = "";
