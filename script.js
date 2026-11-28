@@ -2428,3 +2428,124 @@ document.addEventListener("DOMContentLoaded", () => {
     renderMenu();
     updateAdminUI();
 });
+
+// ==========================================================================
+// POPUP POSTER PROMOSI (AUTO SLIDE & DYNAMIC ISLAND GLASS)
+// ==========================================================================
+document.addEventListener("DOMContentLoaded", () => {
+    const promoModal = document.getElementById("promoPosterModal");
+    const btnClosePromo = document.getElementById("btnClosePromoModal");
+    const track = document.getElementById("promoSlidesTrack");
+    const dotsContainer = document.getElementById("promoIslandDots");
+    const btnPrev = document.getElementById("btnPromoPrev");
+    const btnNext = document.getElementById("btnPromoNext");
+
+    if (!promoModal || !track) return;
+
+    const slides = track.querySelectorAll(".promo-slide");
+    const totalSlides = slides.length;
+    let currentIndex = 0;
+    let autoSlideTimer = null;
+
+    // Buat indikator titik sesuai jumlah poster
+    if (dotsContainer) {
+        dotsContainer.innerHTML = "";
+        slides.forEach((_, idx) => {
+            const dot = document.createElement("button");
+            dot.type = "button";
+            dot.className = "promo-dot" + (idx === 0 ? " active" : "");
+            dot.addEventListener("click", () => {
+                goToSlide(idx);
+                restartAutoSlide();
+            });
+            dotsContainer.appendChild(dot);
+        });
+    }
+
+    const updateSlider = () => {
+        track.style.transform = `translateX(-${currentIndex * 100}%)`;
+        if (dotsContainer) {
+            dotsContainer.querySelectorAll(".promo-dot").forEach((d, i) => {
+                d.classList.toggle("active", i === currentIndex);
+            });
+        }
+    };
+
+    const goToSlide = (index) => {
+        currentIndex = (index + totalSlides) % totalSlides;
+        updateSlider();
+    };
+
+    const startAutoSlide = () => {
+        if (totalSlides <= 1) return;
+        stopAutoSlide();
+        autoSlideTimer = setInterval(() => {
+            goToSlide(currentIndex + 1);
+        }, 3500); // Otomatis geser setiap 3,5 detik
+    };
+
+    const stopAutoSlide = () => {
+        if (autoSlideTimer) {
+            clearInterval(autoSlideTimer);
+            autoSlideTimer = null;
+        }
+    };
+
+    const restartAutoSlide = () => {
+        stopAutoSlide();
+        startAutoSlide();
+    };
+
+    if (totalSlides <= 1) {
+        if (btnPrev) btnPrev.style.display = "none";
+        if (btnNext) btnNext.style.display = "none";
+        if (dotsContainer) dotsContainer.style.display = "none";
+    } else {
+        if (btnPrev) btnPrev.addEventListener("click", () => { goToSlide(currentIndex - 1); restartAutoSlide(); });
+        if (btnNext) btnNext.addEventListener("click", () => { goToSlide(currentIndex + 1); restartAutoSlide(); });
+    }
+
+    // Muncul otomatis 400ms setelah website terbuka
+    setTimeout(() => {
+        promoModal.classList.add("active");
+        startAutoSlide();
+    }, 400);
+
+    const closePromo = () => {
+        promoModal.classList.remove("active");
+        stopAutoSlide();
+    };
+
+    if (btnClosePromo) btnClosePromo.addEventListener("click", closePromo);
+    promoModal.addEventListener("click", (e) => {
+        if (e.target === promoModal) closePromo();
+    });
+});
+
+// ==========================================================================
+// TOGGLE MODE GELAP & MODE TERANG (TERSIMPAN OTOMATIS DI BROWSER)
+// ==========================================================================
+document.addEventListener("DOMContentLoaded", () => {
+    const btnTheme = document.getElementById("btnThemeToggle");
+    const themeIcon = document.getElementById("themeToggleIcon");
+
+    const applyTheme = (mode) => {
+        const isDark = mode === "dark";
+        document.body.classList.toggle("dark-mode", isDark);
+        if (themeIcon) {
+            themeIcon.className = isDark ? "fa-solid fa-sun" : "fa-solid fa-moon";
+        }
+    };
+
+    // Muat preferensi tema terakhir (default: light)
+    const savedTheme = localStorage.getItem("sweet_memories_theme") || "light";
+    applyTheme(savedTheme);
+
+    if (btnTheme) {
+        btnTheme.addEventListener("click", () => {
+            const nextTheme = document.body.classList.contains("dark-mode") ? "light" : "dark";
+            localStorage.setItem("sweet_memories_theme", nextTheme);
+            applyTheme(nextTheme);
+        });
+    }
+});
