@@ -459,6 +459,54 @@ const showWebConfirm = (message, title = "Konfirmasi", onConfirm) => {
     };
 };
 
+// ==========================================================================
+// NOTIFIKASI BANNER & SUARA DI DALAM WEBSITE
+// ==========================================================================
+const showWebToast = (message, title = "Notifikasi", type = "success") => {
+    let container = document.getElementById("webToastContainer");
+    if (!container) {
+        container = document.createElement("div");
+        container.id = "webToastContainer";
+        container.style.cssText = "position:fixed; top:18px; right:18px; z-index:2000; display:flex; flex-direction:column; gap:10px; max-width:340px; width:calc(100% - 36px);";
+        document.body.appendChild(container);
+    }
+
+    const bg = type === "success" ? "#4A7C59" : (type === "error" ? "#C04A4A" : "#4A2E2B");
+    const icon = type === "success" ? "fa-circle-check" : (type === "error" ? "fa-circle-exclamation" : "fa-bell");
+
+    const toast = document.createElement("div");
+    toast.style.cssText = `background:${bg}; color:#fff; padding:13px 15px; border-radius:12px; box-shadow:0 8px 22px rgba(0,0,0,0.2); display:flex; align-items:flex-start; gap:10px; animation:popIn 0.2s ease-out;`;
+    toast.innerHTML = `
+        <i class="fa-solid ${icon}" style="font-size:1.15rem; margin-top:2px;"></i>
+        <div style="flex:1; line-height:1.35;">
+            <strong style="display:block; font-size:0.84rem;">${title}</strong>
+            <span style="font-size:0.78rem; opacity:0.95;">${message}</span>
+        </div>
+    `;
+    container.appendChild(toast);
+
+    try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1174.66, audioCtx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.25);
+    } catch (e) {}
+
+    setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transition = "opacity 0.25s ease";
+        setTimeout(() => toast.remove(), 260);
+    }, 3800);
+};
+
 const renderSidebarCopyright = () => {
     const sidebar = document.getElementById("sidebar");
     if (!sidebar || document.getElementById("sidebarCopyright")) return;
@@ -645,7 +693,7 @@ window.deleteCatalogProduct = (productId) => {
 };
 
 // ==========================================================================
-// GENERATE GAMBAR BUKTI STATUS PENDING (JPG / PNG) UNTUK PEMBELI
+// GENERATE GAMBAR BUKTI STATUS PENDING (PNG) UNTUK PEMBELI
 // ==========================================================================
 window.downloadPendingStatusImage = (pendingId, format = "png") => {
     const order = pendingOrders.find(p => p.id === pendingId);
@@ -665,11 +713,9 @@ window.downloadPendingStatusImage = (pendingId, format = "png") => {
     canvas.height = height;
     const ctx = canvas.getContext("2d");
 
-    // Background Cream Hangat
     ctx.fillStyle = "#FAF6F1";
     ctx.fillRect(0, 0, width, height);
 
-    // Kartu Utama Putih
     ctx.fillStyle = "#FFFFFF";
     ctx.strokeStyle = "#E6D9CE";
     ctx.lineWidth = 2;
@@ -678,7 +724,6 @@ window.downloadPendingStatusImage = (pendingId, format = "png") => {
     ctx.fill();
     ctx.stroke();
 
-    // Header Cokelat Kopi
     ctx.fillStyle = "#4A2E2B";
     ctx.beginPath();
     ctx.roundRect(24, 24, width - 48, 92, [18, 18, 0, 0]);
@@ -693,7 +738,6 @@ window.downloadPendingStatusImage = (pendingId, format = "png") => {
     ctx.fillStyle = "#F4EAE1";
     ctx.fillText("BUKTI ANTREAN PESANAN PEMBELI", width / 2, 90);
 
-    // Banner Status Pending
     ctx.fillStyle = "#FFF3CD";
     ctx.strokeStyle = "#E0A800";
     ctx.lineWidth = 1.5;
@@ -706,7 +750,6 @@ window.downloadPendingStatusImage = (pendingId, format = "png") => {
     ctx.font = "bold 14px Poppins, Arial, sans-serif";
     ctx.fillText("STATUS: PENDING - MENUNGGU DICEK & KONFIRMASI ADMIN", width / 2, 160);
 
-    // Informasi Pelanggan
     ctx.textAlign = "left";
     ctx.fillStyle = "#2D1916";
     ctx.font = "bold 14px Poppins, Arial, sans-serif";
@@ -729,7 +772,6 @@ window.downloadPendingStatusImage = (pendingId, format = "png") => {
     drawMetaRow("Kategori Pembeli:", order.type);
     drawMetaRow("Waktu Pemesanan:", `${order.time} WIB`);
 
-    // Garis Pemisah
     ctx.strokeStyle = "#E6D9CE";
     ctx.setLineDash([6, 4]);
     ctx.beginPath();
@@ -739,7 +781,6 @@ window.downloadPendingStatusImage = (pendingId, format = "png") => {
     ctx.setLineDash([]);
     y += 24;
 
-    // Daftar Menu
     ctx.fillStyle = "#4A2E2B";
     ctx.font = "bold 14px Poppins, Arial, sans-serif";
     ctx.fillText("Rincian Pesanan:", 52, y);
@@ -756,7 +797,6 @@ window.downloadPendingStatusImage = (pendingId, format = "png") => {
         y += 26;
     });
 
-    // Garis Total
     ctx.strokeStyle = "#4A2E2B";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -771,7 +811,6 @@ window.downloadPendingStatusImage = (pendingId, format = "png") => {
     ctx.textAlign = "right";
     ctx.fillText(formatRupiah(order.total), width - 52, y);
 
-    // Footer Catatan
     y += 34;
     ctx.textAlign = "center";
     ctx.fillStyle = "#7D645E";
@@ -946,9 +985,20 @@ const initRealtimeCloudSync = () => {
         syncAllViews();
     });
 
+    let isFirstPendingLoad = true;
     db.ref("sweet_memories/pendingOrders").on("value", (snapshot) => {
         const cloudPending = snapshot.val();
-        pendingOrders = cloudPending ? (Array.isArray(cloudPending) ? cloudPending : Object.values(cloudPending)) : [];
+        const newList = cloudPending ? (Array.isArray(cloudPending) ? cloudPending : Object.values(cloudPending)) : [];
+        if (!isFirstPendingLoad && isAdmin && newList.length > pendingOrders.length) {
+            const latest = newList[newList.length - 1];
+            showWebToast(
+                `Pesanan baru dari ${latest.customer || "Pelanggan"} (${formatRupiah(latest.total)}) masuk ke antrean!`,
+                "Pesanan Baru Masuk",
+                "info"
+            );
+        }
+        isFirstPendingLoad = false;
+        pendingOrders = newList;
         localStorage.setItem("sweet_memories_pending", JSON.stringify(pendingOrders));
         updatePendingUI();
     });
@@ -1584,8 +1634,13 @@ const startQrisSession = (amount) => {
         sessionRef.on("value", (snap) => {
             const data = snap.val();
             if (data && data.sessionId === currentQrisSessionId) {
-                if (data.status === "PAID") {
+                if (data.status === "PAID" && !isQrisPaid) {
                     updateQrisPaymentUI(true);
+                    showWebToast("Pembayaran QRIS berhasil diterima! Mencetak struk...", "Pembayaran Berhasil", "success");
+                    setTimeout(() => {
+                        const btnPay = document.getElementById("btnConfirmPay");
+                        if (btnPay && !btnPay.disabled) btnPay.click();
+                    }, 700);
                 }
             }
         });
@@ -1609,6 +1664,11 @@ const startQrisSession = (amount) => {
                     paidAt: Date.now(),
                     source: "AUTO_NOTIF"
                 });
+                showWebToast("Pembayaran QRIS berhasil diterima! Mencetak struk...", "Pembayaran Berhasil", "success");
+                setTimeout(() => {
+                    const btnPay = document.getElementById("btnConfirmPay");
+                    if (btnPay && !btnPay.disabled) btnPay.click();
+                }, 700);
             }
         });
     }
@@ -1868,19 +1928,21 @@ const initEventListeners = () => {
     });
 
     on("btnVerifyQrisPaid", "click", () => {
-        showWebConfirm(
-            "Pastikan dana QRIS sudah masuk ke rekening/e-Wallet Sweet Memories. Tandai sebagai LUNAS?",
-            "Verifikasi Pembayaran QRIS",
-            () => {
-                updateQrisPaymentUI(true);
-                if (db && currentQrisSessionId) {
-                    db.ref("sweet_memories/active_qris").update({
-                        status: "PAID",
-                        paidAt: Date.now()
-                    });
-                }
+        updateQrisPaymentUI(true);
+        if (db && currentQrisSessionId) {
+            db.ref("sweet_memories/active_qris").update({
+                status: "PAID",
+                paidAt: Date.now()
+            });
+        }
+        showWebToast("Pembayaran QRIS berhasil diterima! Mencetak struk...", "Pembayaran Berhasil", "success");
+
+        setTimeout(() => {
+            const btnPay = document.getElementById("btnConfirmPay");
+            if (btnPay && !btnPay.disabled) {
+                btnPay.click();
             }
-        );
+        }, 700);
     });
 
     on("btnResetQrisStatus", "click", () => {
