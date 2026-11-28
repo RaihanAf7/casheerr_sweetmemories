@@ -523,6 +523,41 @@ const renderSidebarCopyright = () => {
 // ==========================================================================
 // MANAJEMEN KATALOG PRODUK & VARIAN CUSTOM (FIREBASE: sweet_memories/catalog)
 // ==========================================================================
+const compressProductImageFile = (file) => {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                const maxDim = 400;
+                let width = img.width;
+                let height = img.height;
+
+                if (width > height && width > maxDim) {
+                    height = Math.round((height * maxDim) / width);
+                    width = maxDim;
+                } else if (height > maxDim) {
+                    width = Math.round((width * maxDim) / height);
+                    height = maxDim;
+                }
+
+                const canvas = document.createElement("canvas");
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(img, 0, 0, width, height);
+
+                const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
+                resolve(compressedDataUrl);
+            };
+            img.onerror = () => reject(new Error("Gagal memproses file gambar."));
+            img.src = e.target.result;
+        };
+        reader.onerror = () => reject(new Error("Gagal membaca file foto."));
+        reader.readAsDataURL(file);
+    });
+};
+
 const normalizeCatalogData = (rawCatalog) => {
     if (rawCatalog && Array.isArray(rawCatalog.menuItems) && rawCatalog.menuItems.length > 0) {
         menuItems = rawCatalog.menuItems;
@@ -623,12 +658,16 @@ window.openProductEditorModal = (productId = null) => {
     const priceEl = document.getElementById("editProductPrice");
     const typeEl = document.getElementById("editProductType");
     const imgEl = document.getElementById("editProductImg");
+    const imgPreview = document.getElementById("editProductImgPreview");
+    const imgFileInput = document.getElementById("editProductImgFile");
+    const imgStatus = document.getElementById("editProductImgStatus");
     const varBox = document.getElementById("customVariantEditorBox");
     const varCatLabelEl = document.getElementById("editVariantCategoryLabel");
     const varContainer = document.getElementById("variantRowsContainer");
 
     if (!modal) return;
     varContainer.innerHTML = "";
+    if (imgFileInput) imgFileInput.value = "";
 
     if (productId !== null) {
         const product = menuItems.find(p => Number(p.id) === Number(productId));
@@ -640,7 +679,9 @@ window.openProductEditorModal = (productId = null) => {
         catEl.value = product.category || "makanan";
         priceEl.value = product.price || 0;
         typeEl.value = product.isCustom ? "custom" : "regular";
-        imgEl.value = product.img || "";
+        imgEl.value = product.img || "pict/logo/LOGO.png";
+        if (imgPreview) imgPreview.src = product.img || "pict/logo/LOGO.png";
+        if (imgStatus) imgStatus.textContent = "Pilih file baru jika ingin mengganti foto produk.";
 
         if (product.isCustom && product.customKey && customProductVariants[product.customKey]) {
             varBox.style.display = "block";
@@ -667,6 +708,8 @@ window.openProductEditorModal = (productId = null) => {
         priceEl.value = "";
         typeEl.value = "regular";
         imgEl.value = "pict/logo/LOGO.png";
+        if (imgPreview) imgPreview.src = "pict/logo/LOGO.png";
+        if (imgStatus) imgStatus.textContent = "Pilih foto JPG/PNG/WEBP (otomatis dikompresi agar ringan).";
         varBox.style.display = "none";
         varCatLabelEl.value = "Pilihan Varian";
         appendVariantRowHTML("", "", "Pilihan Varian");
@@ -1653,8 +1696,6 @@ const startQrisSession = (amount) => {
 
             let notifTime = Number(notif.timestamp) || Date.now();
             if (notifTime > 0 && notifTime < 1e12) notifTime *= 1000;
-
-            // Hapus bagian desimal (,00 atau .00 di akhir angka) sebelum ambil digit
             const notifText = String(notif.text || "").replace(/[,.]00\b/g, "");
             const cleanDigits = notifText.replace(/[^\d]/g, "");
             const targetAmountStr = String(Math.round(Number(amount)));
@@ -2088,11 +2129,29 @@ const initEventListeners = () => {
         if (cm) cm.classList.remove("active");
     });
 
-    // Event Listener Editor Produk & Varian Custom (Admin)
+    // Event Listener Editor Produk, Upload Foto & Varian Custom (Admin)
     on("btnOpenAddProductModal", "click", () => openProductEditorModal(null));
     on("btnCloseProductEditor", "click", () => {
         const pm = document.getElementById("productEditorModal");
         if (pm) pm.classList.remove("active");
+    });
+    on("editProductImgFile", "change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        const imgEl = document.getElementById("editProductImg");
+        const imgPreview = document.getElementById("editProductImgPreview");
+        const imgStatus = document.getElementById("editProductImgStatus");
+
+        if (imgStatus) imgStatus.textContent = "Memproses & mengompresi foto...";
+        try {
+            const compressedBase64 = await compressProductImageFile(file);
+            if (imgEl) imgEl.value = compressedBase64;
+            if (imgPreview) imgPreview.src = compressedBase64;
+            if (imgStatus) imgStatus.textContent = "✓ Foto siap disimpan (" + file.name + ")";
+        } catch (err) {
+            if (imgStatus) imgStatus.textContent = "Gagal memuat foto: " + err.message;
+        }
     });
     on("editProductType", "change", (e) => {
         const varBox = document.getElementById("customVariantEditorBox");
@@ -2447,7 +2506,6 @@ document.addEventListener("DOMContentLoaded", () => {
     let currentIndex = 0;
     let autoSlideTimer = null;
 
-    // Buat indikator titik sesuai jumlah poster
     if (dotsContainer) {
         dotsContainer.innerHTML = "";
         slides.forEach((_, idx) => {
@@ -2481,7 +2539,7 @@ document.addEventListener("DOMContentLoaded", () => {
         stopAutoSlide();
         autoSlideTimer = setInterval(() => {
             goToSlide(currentIndex + 1);
-        }, 3500); // Otomatis geser setiap 3,5 detik
+        }, 3500);
     };
 
     const stopAutoSlide = () => {
@@ -2505,7 +2563,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (btnNext) btnNext.addEventListener("click", () => { goToSlide(currentIndex + 1); restartAutoSlide(); });
     }
 
-    // Muncul otomatis 400ms setelah website terbuka
     setTimeout(() => {
         promoModal.classList.add("active");
         startAutoSlide();
@@ -2537,7 +2594,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     };
 
-    // Muat preferensi tema terakhir (default: light)
     const savedTheme = localStorage.getItem("sweet_memories_theme") || "light";
     applyTheme(savedTheme);
 
