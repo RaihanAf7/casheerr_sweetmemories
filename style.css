@@ -3078,3 +3078,41 @@ body.dark-mode .menu-img { background-image: linear-gradient(110deg, #2E201C 30%
 @media (max-width: 768px) {
     .mobile-cart-fab { animation: fabFloat 3.2s ease-in-out infinite; }
 }
+
+
+/* ==========================================================================
+19. LABEL HARGA (tag kaca bergradasi, menggantikan pil datar)
+   ========================================================================== */
+.menu-price {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 2px;
+    padding: 4px 11px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(214, 168, 118, 0.38) 0%, rgba(185, 130, 79, 0.14) 100%);
+    border: 1px solid rgba(185, 130, 79, 0.35);
+    box-shadow: 0 2px 6px rgba(120, 80, 50, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    color: #6B3A26;
+    font-weight: 700;
+    font-size: 0.82rem;
+    letter-spacing: -0.005em;
+    font-variant-numeric: tabular-nums;
+    transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.menu-card:hover .menu-price {
+    background: linear-gradient(135deg, #5A362E, #3B221E);
+    border-color: #3B221E;
+    color: #FFF3E3;
+    box-shadow: 0 4px 12px rgba(59, 34, 30, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+body.dark-mode .menu-price {
+    background: linear-gradient(135deg, rgba(217, 169, 120, 0.3) 0%, rgba(217, 169, 120, 0.1) 100%);
+    border-color: rgba(217, 169, 120, 0.35);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 235, 215, 0.12);
+    color: #F0CFA8;
+}
+body.dark-mode .menu-card:hover .menu-price {
+    background: linear-gradient(135deg, #E6BE9E, #D9A978);
+    border-color: #D9A978;
+    color: #2A1612;
+}
