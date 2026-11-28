@@ -1954,3 +1954,84 @@ input:checked + .slider:before {
     font-weight: 600;
     cursor: pointer;
 }
+
+/* ==========================================================================
+12. VALIDASI NAMA WAJIB & AKSI PEMESANAN PENDING (WHATSAPP + JPG/PNG)
+   ========================================================================== */
+.input-meta.input-error {
+    border-color: var(--danger-color) !important;
+    background-color: rgba(192, 74, 74, 0.06) !important;
+    box-shadow: 0 0 0 2px rgba(192, 74, 74, 0.16);
+}
+
+.pending-status-pill {
+    margin-top: 8px;
+    background: rgba(217, 130, 43, 0.13);
+    color: #9A530D;
+    border: 1px solid rgba(217, 130, 43, 0.35);
+    border-radius: var(--radius-sm);
+    padding: 5px 9px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.guest-pending-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.btn-wa-confirm {
+    width: 100%;
+    padding: 8px 10px;
+    background: #25D366;
+    color: #ffffff;
+    border: none;
+    border-radius: var(--radius-md);
+    font-weight: 700;
+    font-size: 0.78rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: var(--transition-fast);
+}
+
+.btn-wa-confirm:hover {
+    background: #1EBE5D;
+}
+
+.pending-img-downloads {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.btn-download-status {
+    padding: 6px 8px;
+    background: var(--bg-main);
+    color: var(--accent-color);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    font-size: 0.71rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: var(--transition-fast);
+}
+
+.btn-download-status:hover {
+    background: var(--accent-subtle);
+    border-color: var(--accent-light);
+}
+
+#productEditorModal {
+    z-index: 1100;
+}
