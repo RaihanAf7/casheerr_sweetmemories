@@ -4,15 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sweet Memories - Kasir</title>
+    <meta name="description" content="Kasir Sweet Memories untuk Stand Bazar BISFEST Vol.1 2026, UNPAM Serang.">
+    <meta name="theme-color" content="#3B221E">
+    <link rel="icon" type="image/png" href="pict/logo/LOGO.png">
     <!-- Font & Icons -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <script src="[https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js](https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js)"></script>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
+    <!-- Layar pembuka (hilang otomatis, murni CSS) -->
+    <div class="splash" aria-hidden="true">
+        <img src="pict/logo/LOGO.png" alt="" class="splash-logo" onerror="this.style.display='none'">
+        <h2>Sweet Memories</h2>
+        <p>Dibuat dengan rasa, dikenang selamanya..</p>
+        <div class="splash-bar"></div>
+    </div>
 
     <div class="app-container">
         <!-- Mobile Backdrop -->
@@ -26,12 +36,12 @@
                     <h2>Sweet Memories</h2>
                     <small>Dibuat dengan rasa, dikenang selamanya..</small>
                 </div>
-                <button class="toggle-btn" id="sidebarToggle" title="Buka/Tutup Sidebar">
+                <button class="toggle-btn" id="sidebarToggle" title="Buka/Tutup Sidebar" aria-label="Buka atau tutup sidebar">
                     <i class="fa-solid fa-chevron-left" id="toggleIcon"></i>
                 </button>
             </div>
 
-            <nav class="nav-menu">
+            <nav class="nav-menu" aria-label="Navigasi utama">
                 <a href="#" class="nav-link active" data-page="menu-page" title="Menu Utama">
                     <i class="fa-solid fa-table-cells-large"></i>
                     <span class="nav-text">Menu Utama</span>
@@ -61,12 +71,12 @@
             <!-- Top Header -->
             <header class="top-header">
                 <div class="header-left-group">
-                    <button class="mobile-toggle-btn" id="mobileSidebarToggle" title="Buka Menu">
+                    <button class="mobile-toggle-btn" id="mobileSidebarToggle" title="Buka Menu" aria-label="Buka menu">
                         <i class="fa-solid fa-bars"></i>
                     </button>
                     <div class="search-box">
                         <i class="fa-solid fa-magnifying-glass search-icon"></i>
-                        <input type="text" id="searchInput" placeholder="Cari donat, minuman, atau aksesoris...">
+                        <input type="text" id="searchInput" aria-label="Cari menu" autocomplete="off" placeholder="Cari donat, minuman, atau aksesoris...">
                     </div>
                 </div>
                 <div class="header-right">
@@ -78,7 +88,7 @@
                             <span class="status-online" id="syncStatusText"><i class="fa-solid fa-circle"></i> Cloud Sync</span>
                         </div>
                     </div>
-                    <button type="button" class="btn-secondary" id="btnThemeToggle" title="Ganti Mode Gelap / Terang" style="padding: 7px 11px; font-size: 0.82rem;">
+                    <button type="button" class="btn-secondary" id="btnThemeToggle" title="Ganti Mode Gelap / Terang" aria-label="Ganti mode gelap atau terang" style="padding: 7px 11px; font-size: 0.82rem;">
                         <i class="fa-solid fa-moon" id="themeToggleIcon"></i>
                     </button>
                     <button type="button" class="btn-secondary" id="btnAdminAuth" style="padding: 7px 12px; font-size: 0.78rem; white-space: nowrap;">
@@ -89,6 +99,43 @@
 
             <!-- PAGE 1: MENU UTAMA -->
             <section class="page-content active" id="menu-page">
+                <!-- Info event bazar: hitung mundur, cara pesan, bisa dilipat -->
+                <section class="event-hero" id="eventHero" aria-label="Info event bazar">
+                    <div class="hero-bar">
+                        <span class="hero-chip"><i class="fa-solid fa-store"></i> Stand Bazar &middot; BISFEST Vol.1 2026</span>
+                        <button type="button" class="hero-collapse" id="btnHeroCollapse" aria-expanded="true" aria-label="Ciutkan atau buka info event" title="Ciutkan / buka info event">
+                            <i class="fa-solid fa-chevron-up"></i>
+                        </button>
+                    </div>
+                    <div class="hero-body">
+                        <img src="pict/logo/LOGO.png" alt="Logo Sweet Memories" class="hero-logo" onerror="this.style.display='none'">
+                        <div class="hero-text">
+                            <h1>Sweet Memories</h1>
+                            <p>Donat, minuman, dan aksesoris pilihan. Dibuat dengan rasa, dikenang selamanya.</p>
+                            <div class="hero-meta">
+                                <span><i class="fa-solid fa-location-dot"></i> UNPAM Serang</span>
+                                <span><i class="fa-regular fa-calendar"></i> 2 Desember 2026</span>
+                                <span><i class="fa-solid fa-qrcode"></i> Tunai &amp; QRIS</span>
+                                <button type="button" class="hero-btn" id="btnHeroPoster"><i class="fa-solid fa-image"></i> Lihat Poster</button>
+                            </div>
+                        </div>
+                        <div class="hero-countdown" id="heroCountdown">
+                            <div class="cd-label" id="heroCountdownLabel">Menuju hari H</div>
+                            <div class="cd-boxes" id="heroCountdownBoxes">
+                                <div class="cd-box"><strong id="cdDays">--</strong><span>Hari</span></div>
+                                <div class="cd-box"><strong id="cdHours">--</strong><span>Jam</span></div>
+                                <div class="cd-box"><strong id="cdMins">--</strong><span>Menit</span></div>
+                                <div class="cd-box"><strong id="cdSecs">--</strong><span>Detik</span></div>
+                            </div>
+                        </div>
+                        <ol class="hero-steps">
+                            <li>Pilih menu</li>
+                            <li>Isi nama pelanggan</li>
+                            <li>Kirim pesanan atau bayar</li>
+                        </ol>
+                    </div>
+                </section>
+
                 <div class="categories" id="categoryContainer">
                     <button class="cat-btn active" data-category="all">
                         <i class="fa-solid fa-border-all"></i> Semua Menu
@@ -342,10 +389,10 @@
             <div class="cart-header">
                 <h3><i class="fa-solid fa-bag-shopping"></i> Pesanan Pelanggan</h3>
                 <div style="display: flex; gap: 6px; align-items: center;">
-                    <button type="button" class="btn-clear" id="btnClearCart" title="Kosongkan Keranjang">
+                    <button type="button" class="btn-clear" id="btnClearCart" title="Kosongkan Keranjang" aria-label="Kosongkan keranjang">
                         <i class="fa-solid fa-trash-can"></i>
                     </button>
-                    <button type="button" class="mobile-close-cart" id="mobileCloseCart">×</button>
+                    <button type="button" class="mobile-close-cart" id="mobileCloseCart" aria-label="Tutup keranjang">×</button>
                 </div>
             </div>
 
@@ -354,7 +401,7 @@
                     <label for="customerName" style="font-size: 0.74rem; font-weight: 600; color: var(--accent-color);">
                         Nama Pelanggan <span style="color: var(--danger-color);">*</span>
                     </label>
-                    <input type="text" id="customerName" class="input-meta" placeholder="Wajib isi nama pelanggan / meja..." required>
+                    <input type="text" id="customerName" class="input-meta" autocomplete="off" placeholder="Wajib isi nama pelanggan / meja..." required>
                 </div>
                 <div class="order-type-selector">
                     <button type="button" class="type-btn active" data-type="Mahasiswa">Mahasiswa</button>
@@ -402,11 +449,11 @@
     </div>
 
     <!-- MODAL PEMBAYARAN + QRIS DINAMIS OTOMATIS -->
-    <div class="modal-overlay" id="paymentModal">
+    <div class="modal-overlay" id="paymentModal" role="dialog" aria-modal="true">
         <div class="modal-card">
             <div class="modal-header">
                 <h3><i class="fa-solid fa-cash-register"></i> Pembayaran</h3>
-                <button type="button" class="modal-close" id="btnCloseModal">×</button>
+                <button type="button" class="modal-close" id="btnCloseModal" aria-label="Tutup">×</button>
             </div>
 
             <div class="payment-total">
@@ -429,7 +476,7 @@
 
             <div id="cashGroup" class="cash-input-group">
                 <label style="font-size: 0.8rem; font-weight: 600;">Uang Tunai Diterima (Rp)</label>
-                <input type="number" id="cashAmount" placeholder="Masukkan nominal uang...">
+                <input type="number" id="cashAmount" inputmode="numeric" placeholder="Masukkan nominal uang...">
                 <div class="quick-cash">
                     <button type="button" class="btn-quick" data-val="exact">Uang Pas</button>
                     <button type="button" class="btn-quick" data-val="20000">20.000</button>
@@ -471,11 +518,11 @@
     </div>
 
     <!-- MODAL CUSTOM PRODUK -->
-    <div class="modal-overlay" id="customBeadModal">
+    <div class="modal-overlay" id="customBeadModal" role="dialog" aria-modal="true">
         <div class="modal-card">
             <div class="modal-header">
                 <h3 id="customModalTitle"><i class="fa-solid fa-gem"></i> Pilih Varian Produk</h3>
-                <button type="button" class="modal-close" id="btnCloseCustomModal">×</button>
+                <button type="button" class="modal-close" id="btnCloseCustomModal" aria-label="Tutup">×</button>
             </div>
             <div style="display: flex; flex-direction: column; gap: 12px;">
                 <div class="form-group">
@@ -494,11 +541,11 @@
     </div>
 
     <!-- MODAL TAMBAH / EDIT PRODUK & VARIAN CUSTOM (KHUSUS ADMIN) -->
-    <div class="modal-overlay" id="productEditorModal">
+    <div class="modal-overlay" id="productEditorModal" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 500px; max-height: 90vh; overflow-y: auto;">
             <div class="modal-header">
                 <h3 id="productEditorTitle"><i class="fa-solid fa-box-open"></i> Tambah Produk</h3>
-                <button type="button" class="modal-close" id="btnCloseProductEditor">×</button>
+                <button type="button" class="modal-close" id="btnCloseProductEditor" aria-label="Tutup">×</button>
             </div>
             <div style="display: flex; flex-direction: column; gap: 12px;">
                 <input type="hidden" id="editProductId">
@@ -564,11 +611,11 @@
     </div>
 
     <!-- MODAL STRUK THERMAL -->
-    <div class="modal-overlay" id="receiptModal">
+    <div class="modal-overlay" id="receiptModal" role="dialog" aria-modal="true">
         <div class="modal-card receipt-modal-card">
             <div class="modal-header">
                 <h3><i class="fa-solid fa-receipt"></i> Struk Pembayaran</h3>
-                <button type="button" class="modal-close" id="btnCloseReceiptModal">×</button>
+                <button type="button" class="modal-close" id="btnCloseReceiptModal" aria-label="Tutup">×</button>
             </div>
 
             <div id="thermalReceiptContent" class="thermal-receipt">
@@ -614,11 +661,11 @@
     </div>
 
     <!-- MODAL LOGIN ADMIN -->
-    <div class="modal-overlay" id="adminLoginModal">
+    <div class="modal-overlay" id="adminLoginModal" role="dialog" aria-modal="true">
         <div class="modal-card" style="max-width: 360px;">
             <div class="modal-header">
                 <h3><i class="fa-solid fa-user-shield"></i> Login Admin Kasir</h3>
-                <button type="button" class="modal-close" id="btnCloseLoginModal">×</button>
+                <button type="button" class="modal-close" id="btnCloseLoginModal" aria-label="Tutup">×</button>
             </div>
             <div style="display: flex; flex-direction: column; gap: 12px;">
                 <div class="form-group">
@@ -638,7 +685,7 @@
     </div>
 
     <!-- MODAL POPUP POSTER PROMOSI (SLIDER & GLASS DYNAMIC ISLAND) -->
-    <div class="modal-overlay" id="promoPosterModal">
+    <div class="modal-overlay" id="promoPosterModal" role="dialog" aria-modal="true" aria-label="Poster promosi">
         <div class="promo-glass-island">
             <button type="button" class="promo-close-glass" id="btnClosePromoModal" title="Tutup">×</button>
 
@@ -683,5 +730,59 @@
 
     <!-- Main Script -->
     <script src="script.js"></script>
+
+    <!-- Tambahan kecil: hitung mundur event, lipat info, tombol poster -->
+    <script>
+    (function () {
+        var hero = document.getElementById("eventHero");
+        if (!hero) return;
+        var KEY = "sweet_memories_hero_collapsed";
+        var stored = null;
+        try { stored = localStorage.getItem(KEY); } catch (e) {}
+        if (stored === "1" || (stored === null && window.innerWidth <= 768)) hero.classList.add("collapsed");
+
+        var btnCollapse = document.getElementById("btnHeroCollapse");
+        if (btnCollapse) {
+            btnCollapse.setAttribute("aria-expanded", String(!hero.classList.contains("collapsed")));
+            btnCollapse.addEventListener("click", function () {
+                var c = hero.classList.toggle("collapsed");
+                btnCollapse.setAttribute("aria-expanded", String(!c));
+                try { localStorage.setItem(KEY, c ? "1" : "0"); } catch (e) {}
+            });
+        }
+
+        var btnPoster = document.getElementById("btnHeroPoster");
+        if (btnPoster) btnPoster.addEventListener("click", function () {
+            var m = document.getElementById("promoPosterModal");
+            if (m) m.classList.add("active");
+        });
+
+        var target = new Date(2026, 11, 2, 0, 0, 0).getTime();
+        var endDay = target + 24 * 60 * 60 * 1000;
+        var label = document.getElementById("heroCountdownLabel");
+        var boxes = document.getElementById("heroCountdownBoxes");
+        var ids = { d: "cdDays", h: "cdHours", m: "cdMins", s: "cdSecs" };
+        var pad = function (n) { return n < 10 ? "0" + n : String(n); };
+        var setText = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+
+        var tick = function () {
+            var now = Date.now(), diff = target - now;
+            if (diff > 0) {
+                var s = Math.floor(diff / 1000);
+                setText(ids.d, pad(Math.floor(s / 86400)));
+                setText(ids.h, pad(Math.floor((s % 86400) / 3600)));
+                setText(ids.m, pad(Math.floor((s % 3600) / 60)));
+                setText(ids.s, pad(s % 60));
+                if (label) label.textContent = "Menuju hari H";
+                if (boxes) boxes.style.display = "";
+            } else {
+                if (label) label.textContent = now < endDay ? "Hari H sedang berlangsung. Selamat berjualan!" : "Event selesai. Terima kasih!";
+                if (boxes) boxes.style.display = "none";
+            }
+        };
+        tick();
+        setInterval(tick, 1000);
+    })();
+    </script>
 </body>
 </html>
