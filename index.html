@@ -6,6 +6,7 @@
     <title>Sweet Memories - Kasir</title>
     <!-- Font & Icons -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
+    <script src="[https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js](https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js)"></script>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -77,6 +78,9 @@
                             <span class="status-online" id="syncStatusText"><i class="fa-solid fa-circle"></i> Cloud Sync</span>
                         </div>
                     </div>
+                    <button type="button" class="btn-secondary" id="btnThemeToggle" title="Ganti Mode Gelap / Terang" style="padding: 7px 11px; font-size: 0.82rem;">
+                        <i class="fa-solid fa-moon" id="themeToggleIcon"></i>
+                    </button>
                     <button type="button" class="btn-secondary" id="btnAdminAuth" style="padding: 7px 12px; font-size: 0.78rem; white-space: nowrap;">
                         <i class="fa-solid fa-lock"></i> Mode Tamu (Login)
                     </button>
@@ -623,6 +627,41 @@
                     <i class="fa-solid fa-right-to-bracket"></i> Masuk sebagai Admin
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL POPUP POSTER PROMOSI (SLIDER & GLASS DYNAMIC ISLAND) -->
+    <div class="modal-overlay" id="promoPosterModal">
+        <div class="promo-glass-island">
+            <button type="button" class="promo-close-glass" id="btnClosePromoModal" title="Tutup">×</button>
+
+            <div class="promo-slider-viewport">
+                <div class="promo-slides-track" id="promoSlidesTrack">
+                    <!-- Slide 1 -->
+                    <div class="promo-slide">
+                        <img src="pict/img/BISFEST2026.png" alt="Poster Promosi 1">
+                    </div>
+                    <!-- Slide 2 (Ganti nama file sesuai gambar poster kedua kamu) -->
+                    <div class="promo-slide">
+                        <img src="pict/img/poster-promo.jpeg" alt="Poster Promosi 2" onerror="this.src='pict/img/BISFEST2026.png'">
+                    </div>
+                    <!-- Slide 3 (Ganti nama file sesuai gambar poster ketiga kamu) -->
+                    <div class="promo-slide">
+                        <img src="pict/img/menu.jpeg" alt="Poster Promosi 3" onerror="this.src='pict/img/BISFEST2026.png'">
+                    </div>
+                </div>
+
+                <!-- Panah Navigasi Kiri & Kanan -->
+                <button type="button" class="promo-nav-btn prev" id="btnPromoPrev" title="Sebelumnya">
+                    <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <button type="button" class="promo-nav-btn next" id="btnPromoNext" title="Berikutnya">
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
+            </div>
+
+            <!-- Indikator Pill Dynamic Island -->
+            <div class="promo-island-dots" id="promoIslandDots"></div>
         </div>
     </div>
 
