@@ -61,7 +61,7 @@ let appSettings = {
     autoPrint: true
 };
 
-const menuItems = [
+const defaultMenuItems = [
     { 
         id: 1, 
         name: "Donat Jadoel", 
@@ -86,14 +86,18 @@ const menuItems = [
     }
 ];
 
-const customProductVariants = {
+const defaultCustomProductVariants = {
     manik: {
         modalTitle: "Pilih Jenis Manik - Manik",
         icon: "fa-gem",
         categoryLabel: "Jenis Aksesoris",
-        singleSelectOnly: true,
-        fixedPrice: 15000,
-        options: ["Keychain", "Gelang"]
+        optionLabel: "Varian & Harga",
+        categories: {
+            "Pilihan Varian": [
+                { name: "Keychain", price: 15000 },
+                { name: "Gelang", price: 15000 }
+            ]
+        }
     },
     donat: {    
         modalTitle: "Pilih Rasa Donat Jadoel",
@@ -102,11 +106,14 @@ const customProductVariants = {
         optionLabel: "Varian Rasa & Harga",
         categories: {
             "Klasik": [
-                { name: "Cokelat Ceres", price: 3500 },
-            ],
+                { name: "Cokelat Ceres", price: 3500 }
+            ]
         }
     }
 };
+
+let menuItems = JSON.parse(JSON.stringify(defaultMenuItems));
+let customProductVariants = JSON.parse(JSON.stringify(defaultCustomProductVariants));
 
 const formatRupiah = (number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(number || 0);
 
@@ -459,10 +466,362 @@ const renderSidebarCopyright = () => {
     footer.className = "sidebar-copyright";
     footer.id = "sidebarCopyright";
     footer.innerHTML = `
-        <strong>&copy; Copyright 2026 by Raihan & Kelompok 3 05SISP002.</strong>
-        <small>Teknologi &amp; Media Digital</small>
+        <strong>© Copyright 2026 by Raihan & Kelompok 3 05SISP002.</strong>
+        <small>Teknologi & Media Digital</small>
     `;
     sidebar.appendChild(footer);
+};
+
+// ==========================================================================
+// MANAJEMEN KATALOG PRODUK & VARIAN CUSTOM (FIREBASE: sweet_memories/catalog)
+// ==========================================================================
+const normalizeCatalogData = (rawCatalog) => {
+    if (rawCatalog && Array.isArray(rawCatalog.menuItems) && rawCatalog.menuItems.length > 0) {
+        menuItems = rawCatalog.menuItems;
+    }
+    if (rawCatalog && rawCatalog.customProductVariants && typeof rawCatalog.customProductVariants === "object") {
+        customProductVariants = rawCatalog.customProductVariants;
+        Object.keys(customProductVariants).forEach(key => {
+            const cfg = customProductVariants[key];
+            if (cfg && cfg.singleSelectOnly && Array.isArray(cfg.options)) {
+                cfg.categories = {
+                    [cfg.categoryLabel || "Pilihan Varian"]: cfg.options.map(optName => ({
+                        name: optName,
+                        price: Number(cfg.fixedPrice || 0)
+                    }))
+                };
+                delete cfg.singleSelectOnly;
+            }
+        });
+    }
+};
+
+const persistCatalog = () => {
+    const payload = { menuItems, customProductVariants };
+    localStorage.setItem("sweet_memories_catalog", JSON.stringify(payload));
+    if (isAdmin && db) {
+        db.ref("sweet_memories/catalog").set(payload);
+    }
+};
+
+const renderAdminCatalogTable = () => {
+    const tbody = document.getElementById("adminCatalogTableBody");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+
+    if (menuItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center">Belum ada produk di katalog.</td></tr>`;
+        return;
+    }
+
+    const catLabels = { makanan: "Makanan", minuman: "Minuman", aksesoris: "Aksesoris" };
+
+    menuItems.forEach(item => {
+        const tr = document.createElement("tr");
+        const badgeType = item.isCustom
+            ? `<span class="pending-badge-type" style="background: rgba(74, 124, 89, 0.15); color: var(--success-color);">Custom Varian</span>`
+            : `<span class="pending-badge-type">Reguler</span>`;
+
+        tr.innerHTML = `
+            <td>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <img src="${item.img}" alt="${item.name}" style="width:32px; height:32px; border-radius:6px; object-fit:cover;" onerror="this.src='pict/logo/LOGO.png'">
+                    <strong>${item.name}</strong>
+                </div>
+            </td>
+            <td>${catLabels[item.category] || item.category}</td>
+            <td>${badgeType}</td>
+            <td>${formatRupiah(item.price)}</td>
+            <td>
+                <div class="btn-action-group">
+                    <button type="button" class="btn-print-trx" onclick="openProductEditorModal(${item.id})">
+                        <i class="fa-solid fa-pen-to-square"></i> Edit
+                    </button>
+                    <button type="button" class="btn-delete-trx" onclick="deleteCatalogProduct(${item.id})">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+};
+
+const appendVariantRowHTML = (name = "", price = "", categoryName = "Pilihan Varian") => {
+    const container = document.getElementById("variantRowsContainer");
+    if (!container) return;
+
+    const row = document.createElement("div");
+    row.className = "variant-editor-row";
+    row.style.cssText = "display: grid; grid-template-columns: 1fr 1.2fr 0.9fr auto; gap: 6px; align-items: center;";
+    row.innerHTML = `
+        <input type="text" class="input-meta var-cat-input" placeholder="Grup (Klasik)" value="${categoryName}" style="padding: 7px 8px; font-size: 0.76rem;">
+        <input type="text" class="input-meta var-name-input" placeholder="Nama Rasa/Jenis" value="${name}" style="padding: 7px 8px; font-size: 0.76rem;">
+        <input type="number" class="input-meta var-price-input" placeholder="Harga (Rp)" value="${price}" min="0" style="padding: 7px 8px; font-size: 0.76rem;">
+        <button type="button" class="btn-delete-trx" onclick="this.parentElement.remove()" title="Hapus Varian">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+    `;
+    container.appendChild(row);
+};
+
+window.openProductEditorModal = (productId = null) => {
+    if (!isAdmin) return;
+    const modal = document.getElementById("productEditorModal");
+    const titleEl = document.getElementById("productEditorTitle");
+    const idEl = document.getElementById("editProductId");
+    const nameEl = document.getElementById("editProductName");
+    const catEl = document.getElementById("editProductCategory");
+    const priceEl = document.getElementById("editProductPrice");
+    const typeEl = document.getElementById("editProductType");
+    const imgEl = document.getElementById("editProductImg");
+    const varBox = document.getElementById("customVariantEditorBox");
+    const varCatLabelEl = document.getElementById("editVariantCategoryLabel");
+    const varContainer = document.getElementById("variantRowsContainer");
+
+    if (!modal) return;
+    varContainer.innerHTML = "";
+
+    if (productId !== null) {
+        const product = menuItems.find(p => Number(p.id) === Number(productId));
+        if (!product) return;
+
+        titleEl.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Edit Produk & Varian`;
+        idEl.value = product.id;
+        nameEl.value = product.name;
+        catEl.value = product.category || "makanan";
+        priceEl.value = product.price || 0;
+        typeEl.value = product.isCustom ? "custom" : "regular";
+        imgEl.value = product.img || "";
+
+        if (product.isCustom && product.customKey && customProductVariants[product.customKey]) {
+            varBox.style.display = "block";
+            const cfg = customProductVariants[product.customKey];
+            varCatLabelEl.value = cfg.categoryLabel || "Kategori Varian";
+
+            if (cfg.singleSelectOnly && Array.isArray(cfg.options)) {
+                cfg.options.forEach(optName => appendVariantRowHTML(optName, cfg.fixedPrice || product.price, "Pilihan Varian"));
+            } else if (cfg.categories) {
+                Object.entries(cfg.categories).forEach(([catName, opts]) => {
+                    (opts || []).forEach(opt => appendVariantRowHTML(opt.name, opt.price, catName));
+                });
+            }
+        } else {
+            varBox.style.display = product.isCustom ? "block" : "none";
+            varCatLabelEl.value = "Pilihan Varian";
+            appendVariantRowHTML("", product.price || "", "Pilihan Varian");
+        }
+    } else {
+        titleEl.innerHTML = `<i class="fa-solid fa-plus-circle"></i> Tambah Produk Baru`;
+        idEl.value = "";
+        nameEl.value = "";
+        catEl.value = "makanan";
+        priceEl.value = "";
+        typeEl.value = "regular";
+        imgEl.value = "pict/logo/LOGO.png";
+        varBox.style.display = "none";
+        varCatLabelEl.value = "Pilihan Varian";
+        appendVariantRowHTML("", "", "Pilihan Varian");
+    }
+
+    modal.classList.add("active");
+};
+
+window.deleteCatalogProduct = (productId) => {
+    if (!isAdmin) return;
+    const target = menuItems.find(p => Number(p.id) === Number(productId));
+    if (!target) return;
+
+    showWebConfirm(`Hapus produk "${target.name}" dari daftar menu?`, "Hapus Produk", () => {
+        if (target.isCustom && target.customKey) {
+            delete customProductVariants[target.customKey];
+        }
+        menuItems = menuItems.filter(p => Number(p.id) !== Number(productId));
+        persistCatalog();
+        renderMenu();
+        renderAdminCatalogTable();
+        showWebAlert("Produk berhasil dihapus dari katalog.", "Produk Dihapus", "success");
+    });
+};
+
+// ==========================================================================
+// GENERATE GAMBAR BUKTI STATUS PENDING (JPG / PNG) UNTUK PEMBELI
+// ==========================================================================
+window.downloadPendingStatusImage = (pendingId, format = "png") => {
+    const order = pendingOrders.find(p => p.id === pendingId);
+    if (!order) {
+        showWebAlert("Data pesanan pending tidak ditemukan.", "Gagal Mengunduh", "error");
+        return;
+    }
+
+    const items = Array.isArray(order.items) ? order.items : [];
+    const width = 620;
+    const baseHeight = 470;
+    const extraHeight = Math.max(0, items.length - 1) * 34;
+    const height = baseHeight + extraHeight;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+
+    // Background Cream Hangat
+    ctx.fillStyle = "#FAF6F1";
+    ctx.fillRect(0, 0, width, height);
+
+    // Kartu Utama Putih
+    ctx.fillStyle = "#FFFFFF";
+    ctx.strokeStyle = "#E6D9CE";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(24, 24, width - 48, height - 48, 18);
+    ctx.fill();
+    ctx.stroke();
+
+    // Header Cokelat Kopi
+    ctx.fillStyle = "#4A2E2B";
+    ctx.beginPath();
+    ctx.roundRect(24, 24, width - 48, 92, [18, 18, 0, 0]);
+    ctx.fill();
+
+    ctx.fillStyle = "#FFF9F2";
+    ctx.font = "bold 23px Poppins, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText((appSettings.storeName || "SWEET MEMORIES").toUpperCase(), width / 2, 64);
+
+    ctx.font = "13px Poppins, Arial, sans-serif";
+    ctx.fillStyle = "#F4EAE1";
+    ctx.fillText("BUKTI ANTREAN PESANAN PEMBELI", width / 2, 90);
+
+    // Banner Status Pending
+    ctx.fillStyle = "#FFF3CD";
+    ctx.strokeStyle = "#E0A800";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(48, 132, width - 96, 46, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#856404";
+    ctx.font = "bold 14px Poppins, Arial, sans-serif";
+    ctx.fillText("STATUS: PENDING - MENUNGGU DICEK & KONFIRMASI ADMIN", width / 2, 160);
+
+    // Informasi Pelanggan
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#2D1916";
+    ctx.font = "bold 14px Poppins, Arial, sans-serif";
+    let y = 208;
+
+    const drawMetaRow = (label, value) => {
+        ctx.fillStyle = "#7D645E";
+        ctx.font = "13px Poppins, Arial, sans-serif";
+        ctx.fillText(label, 52, y);
+        ctx.fillStyle = "#2D1916";
+        ctx.font = "bold 13px Poppins, Arial, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(String(value), width - 52, y);
+        ctx.textAlign = "left";
+        y += 24;
+    };
+
+    drawMetaRow("ID Pesanan:", order.id);
+    drawMetaRow("Nama Pelanggan:", order.customer);
+    drawMetaRow("Kategori Pembeli:", order.type);
+    drawMetaRow("Waktu Pemesanan:", `${order.time} WIB`);
+
+    // Garis Pemisah
+    ctx.strokeStyle = "#E6D9CE";
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(52, y);
+    ctx.lineTo(width - 52, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    y += 24;
+
+    // Daftar Menu
+    ctx.fillStyle = "#4A2E2B";
+    ctx.font = "bold 14px Poppins, Arial, sans-serif";
+    ctx.fillText("Rincian Pesanan:", 52, y);
+    y += 24;
+
+    items.forEach(item => {
+        ctx.fillStyle = "#2D1916";
+        ctx.font = "13px Poppins, Arial, sans-serif";
+        ctx.fillText(`${item.qty}x ${item.name}`, 52, y);
+        ctx.textAlign = "right";
+        ctx.font = "bold 13px Poppins, Arial, sans-serif";
+        ctx.fillText(formatRupiah(item.price * item.qty), width - 52, y);
+        ctx.textAlign = "left";
+        y += 26;
+    });
+
+    // Garis Total
+    ctx.strokeStyle = "#4A2E2B";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(52, y);
+    ctx.lineTo(width - 52, y);
+    ctx.stroke();
+    y += 28;
+
+    ctx.fillStyle = "#4A2E2B";
+    ctx.font = "bold 17px Poppins, Arial, sans-serif";
+    ctx.fillText("TOTAL TAGIHAN", 52, y);
+    ctx.textAlign = "right";
+    ctx.fillText(formatRupiah(order.total), width - 52, y);
+
+    // Footer Catatan
+    y += 34;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7D645E";
+    ctx.font = "12px Poppins, Arial, sans-serif";
+    ctx.fillText("Simpan gambar ini & tunjukkan/kirim ke Admin via WhatsApp untuk diproses.", width / 2, y);
+
+    const mimeType = format === "jpg" ? "image/jpeg" : "image/png";
+    const ext = format === "jpg" ? "jpg" : "png";
+    const dataUrl = canvas.toDataURL(mimeType, 0.95);
+
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    link.download = `Pesanan_Pending_${order.id}_${order.customer.replace(/\s+/g, "_")}.${ext}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+};
+
+window.confirmPendingViaWhatsApp = (pendingId) => {
+    const order = pendingOrders.find(p => p.id === pendingId);
+    if (!order) return;
+
+    let rawPhone = String(appSettings.phone || "085319558384").replace(/[^\d]/g, "");
+    if (rawPhone.startsWith("0")) {
+        rawPhone = "62" + rawPhone.slice(1);
+    }
+
+    const itemsText = (order.items || [])
+        .map(i => `- ${i.qty}x ${i.name} (${formatRupiah(i.price * i.qty)})`)
+        .join("\n");
+
+    const message = [
+        `Halo Admin *${appSettings.storeName || "Sweet Memories"}*, saya ingin konfirmasi pesanan saya yang masih *PENDING*:`,
+        ``,
+        `*ID Pesanan:* ${order.id}`,
+        `*Nama Pelanggan:* ${order.customer}`,
+        `*Tipe:* ${order.type}`,
+        `*Waktu:* ${order.time} WIB`,
+        ``,
+        `*Rincian Pesanan:*`,
+        itemsText,
+        ``,
+        `*Total Tagihan:* ${formatRupiah(order.total)}`,
+        `*Status:* Menunggu pengecekan & konfirmasi Admin`,
+        ``,
+        `Mohon dicek ya Admin, terima kasih!`
+    ].join("\n");
+
+    const waUrl = `https://wa.me/${rawPhone}?text=${encodeURIComponent(message)}`;
+    window.open(waUrl, "_blank");
 };
 
 // ==========================================================================
@@ -594,6 +953,16 @@ const initRealtimeCloudSync = () => {
         updatePendingUI();
     });
 
+    db.ref("sweet_memories/catalog").on("value", (snapshot) => {
+        const cloudCatalog = snapshot.val();
+        if (cloudCatalog) {
+            normalizeCatalogData(cloudCatalog);
+            localStorage.setItem("sweet_memories_catalog", JSON.stringify({ menuItems, customProductVariants }));
+            renderMenu();
+            renderAdminCatalogTable();
+        }
+    });
+
     db.ref("sweet_memories/settings").on("value", (snapshot) => {
         const cloudSettings = snapshot.val();
         if (cloudSettings) {
@@ -637,6 +1006,13 @@ const applySettingsToForm = () => {
 
 const loadSettings = () => {
     try {
+        const savedCatalog = localStorage.getItem("sweet_memories_catalog");
+        if (savedCatalog) {
+            normalizeCatalogData(JSON.parse(savedCatalog));
+        }
+    } catch (e) {}
+
+    try {
         const savedConfig = localStorage.getItem("sweet_memories_settings");
         if (savedConfig) {
             appSettings = { ...appSettings, ...JSON.parse(savedConfig) };
@@ -657,6 +1033,7 @@ const loadSettings = () => {
     } catch (e) { pendingOrders = []; }
 
     applySettingsToForm();
+    renderAdminCatalogTable();
     syncAllViews();
 };
 
@@ -732,8 +1109,8 @@ const handleProductClick = (product) => {
         const optLabelEl = document.getElementById("customOptionLabel");
         const typeSel = document.getElementById("beadVariantType");
 
-        if (titleEl) titleEl.innerHTML = `<i class="fa-solid ${config.icon}"></i> ${config.modalTitle}`;
-        if (catLabelEl) catLabelEl.textContent = config.categoryLabel;
+        if (titleEl) titleEl.innerHTML = `<i class="fa-solid ${config.icon || 'fa-tags'}"></i> ${config.modalTitle || ('Pilih Varian ' + product.name)}`;
+        if (catLabelEl) catLabelEl.textContent = config.categoryLabel || "Kategori Varian";
 
         if (config.singleSelectOnly) {
             if (optGroupEl) optGroupEl.style.display = "none";
@@ -748,10 +1125,10 @@ const handleProductClick = (product) => {
             }
         } else {
             if (optGroupEl) optGroupEl.style.display = "flex";
-            if (optLabelEl) optLabelEl.textContent = config.optionLabel;
+            if (optLabelEl) optLabelEl.textContent = config.optionLabel || "Varian & Harga";
             if (typeSel) {
                 typeSel.innerHTML = "";
-                Object.keys(config.categories).forEach(catName => {
+                Object.keys(config.categories || {}).forEach(catName => {
                     const opt = document.createElement("option");
                     opt.value = catName;
                     opt.textContent = catName;
@@ -868,6 +1245,28 @@ const updateCartUI = () => {
 };
 
 // ==========================================================================
+// VALIDASI WAJIB ISI NAMA PELANGGAN
+// ==========================================================================
+const validateCustomerNameRequired = () => {
+    const custInput = document.getElementById("customerName");
+    const nameVal = custInput ? custInput.value.trim() : "";
+    if (!nameVal) {
+        if (custInput) {
+            custInput.classList.add("input-error");
+            custInput.focus();
+        }
+        showWebAlert(
+            "Nama pelanggan wajib diisi terlebih dahulu sebelum melanjutkan pesanan!",
+            "Nama Pelanggan Wajib Diisi",
+            "error"
+        );
+        return false;
+    }
+    if (custInput) custInput.classList.remove("input-error");
+    return true;
+};
+
+// ==========================================================================
 // ANTREAN PENDING, RIWAYAT & LAPORAN
 // ==========================================================================
 const updatePendingUI = () => {
@@ -906,10 +1305,29 @@ const updatePendingUI = () => {
                     </div>
                     <span class="pending-badge-type">${order.type}</span>
                 </div>
+                <div class="pending-status-pill">
+                    <i class="fa-solid fa-clock-rotate-left"></i> Status: Pending (Menunggu Cek Admin)
+                </div>
                 <ul class="pending-items-list" style="margin-top: 10px;">${itemsListHTML}</ul>
             </div>
             <div class="pending-card-footer">
                 <div class="pending-total-row"><span>Total Sementara</span><span>${formatRupiah(order.total)}</span></div>
+                
+                <!-- Aksi Pembeli: Konfirmasi WhatsApp & Simpan Gambar Status JPG/PNG -->
+                <div class="guest-pending-actions">
+                    <button type="button" class="btn-wa-confirm" onclick="confirmPendingViaWhatsApp('${order.id}')">
+                        <i class="fa-brands fa-whatsapp"></i> Konfirmasi ke Admin via WhatsApp
+                    </button>
+                    <div class="pending-img-downloads">
+                        <button type="button" class="btn-download-status" onclick="downloadPendingStatusImage('${order.id}', 'png')">
+                            <i class="fa-solid fa-image"></i> Simpan Bukti PNG
+                        </button>
+                        <button type="button" class="btn-download-status" onclick="downloadPendingStatusImage('${order.id}', 'jpg')">
+                            <i class="fa-solid fa-file-image"></i> Simpan Bukti JPG
+                        </button>
+                    </div>
+                </div>
+
                 <div class="pending-btn-group">
                     <button type="button" class="btn-resume-pending" onclick="resumePendingOrder('${order.id}')">
                         <i class="fa-solid fa-cart-arrow-down"></i> Lanjutkan ke Kasir
@@ -1178,12 +1596,13 @@ const startQrisSession = (amount) => {
             const notif = snap.val();
             if (!notif || isQrisPaid) return;
 
-            const notifTime = Number(notif.timestamp) || 0;
+            let notifTime = Number(notif.timestamp) || Date.now();
+            if (notifTime > 0 && notifTime < 1e12) notifTime *= 1000;
             const notifText = String(notif.text || "");
             const cleanDigits = notifText.replace(/[^\d]/g, "");
             const targetAmountStr = String(Math.round(Number(amount)));
 
-            if (notifTime >= sessionStartTime - 5000 && cleanDigits.includes(targetAmountStr)) {
+            if (notifTime >= sessionStartTime - 10000 && cleanDigits.includes(targetAmountStr)) {
                 updateQrisPaymentUI(true);
                 sessionRef.update({
                     status: "PAID",
@@ -1314,6 +1733,12 @@ const initEventListeners = () => {
         renderMenu();
     });
 
+    on("customerName", "input", (e) => {
+        if (e.target.value.trim()) {
+            e.target.classList.remove("input-error");
+        }
+    });
+
     on("btnClearCart", "click", () => {
         cart = [];
         updateCartUI();
@@ -1321,9 +1746,11 @@ const initEventListeners = () => {
 
     const submitOrderToPending = () => {
         if (cart.length === 0) return;
+        if (!validateCustomerNameRequired()) return;
+
         const now = new Date();
         const custInput = document.getElementById("customerName");
-        const customer = (custInput && custInput.value.trim()) || (isAdmin ? `Antrean #${pendingOrders.length + 1}` : `Tamu #${pendingOrders.length + 1}`);
+        const customer = custInput.value.trim();
         const subtotal = cart.reduce((acc, item) => acc + (item.price * item.qty), 0);
         const total = subtotal + (subtotal * (appSettings.taxRate / 100)) + appSettings.serviceFee;
 
@@ -1333,7 +1760,8 @@ const initEventListeners = () => {
             customer,
             type: currentOrderType,
             items: cart.map(i => ({ ...i })),
-            total
+            total,
+            status: "PENDING"
         };
 
         if (db) {
@@ -1344,7 +1772,11 @@ const initEventListeners = () => {
                     updateCartUI();
                     if (window.innerWidth <= 768) closeMobileDrawers();
                     if (!isAdmin) {
-                        showWebAlert("Pesanan berhasil dikirim ke Antrean Pending! Silakan konfirmasi ke kasir.", "Pesanan Terkirim", "success");
+                        showWebAlert(
+                            "Pesanan masuk ke Antrean Pending! Silakan konfirmasi via WhatsApp & unduh bukti pesanan untuk dicek Admin.",
+                            "Pesanan Pending Terkirim",
+                            "success"
+                        );
                         switchToPage("pending-page");
                     } else {
                         showWebAlert("Pesanan berhasil disimpan ke Antrean Pending.", "Antrean Tersimpan", "success");
@@ -1361,7 +1793,11 @@ const initEventListeners = () => {
             updateCartUI();
             updatePendingUI();
             if (!isAdmin) {
-                showWebAlert("Pesanan berhasil dikirim ke Antrean Pending! Silakan konfirmasi ke kasir.", "Pesanan Terkirim", "success");
+                showWebAlert(
+                    "Pesanan masuk ke Antrean Pending! Silakan konfirmasi via WhatsApp & unduh bukti pesanan untuk dicek Admin.",
+                    "Pesanan Pending Terkirim",
+                    "success"
+                );
                 switchToPage("pending-page");
             }
         }
@@ -1374,6 +1810,8 @@ const initEventListeners = () => {
 
     on("btnCheckout", "click", () => {
         if (cart.length === 0) return;
+        if (!validateCustomerNameRequired()) return;
+
         if (!isAdmin) {
             submitOrderToPending();
             return;
@@ -1474,8 +1912,10 @@ const initEventListeners = () => {
 
     on("btnConfirmPay", "click", () => {
         if (!isAdmin) return;
+        if (!validateCustomerNameRequired()) return;
+
         const custInput = document.getElementById("customerName");
-        const customer = (custInput && custInput.value.trim()) || "-";
+        const customer = custInput.value.trim();
         const payRadio = document.querySelector('input[name="payMethod"]:checked');
         const payMethod = payRadio ? payRadio.value : "Cash";
         const subtotal = cart.reduce((acc, item) => acc + (item.price * item.qty), 0);
@@ -1584,6 +2024,109 @@ const initEventListeners = () => {
         if (cm) cm.classList.remove("active");
     });
 
+    // Event Listener Editor Produk & Varian Custom (Admin)
+    on("btnOpenAddProductModal", "click", () => openProductEditorModal(null));
+    on("btnCloseProductEditor", "click", () => {
+        const pm = document.getElementById("productEditorModal");
+        if (pm) pm.classList.remove("active");
+    });
+    on("editProductType", "change", (e) => {
+        const varBox = document.getElementById("customVariantEditorBox");
+        if (varBox) varBox.style.display = e.target.value === "custom" ? "block" : "none";
+    });
+    on("btnAddVariantRow", "click", () => {
+        appendVariantRowHTML("", document.getElementById("editProductPrice")?.value || "", "Pilihan Varian");
+    });
+    on("btnSaveProductEditor", "click", () => {
+        if (!isAdmin) return;
+        const idRaw = document.getElementById("editProductId").value;
+        const name = document.getElementById("editProductName").value.trim();
+        const category = document.getElementById("editProductCategory").value;
+        const price = parseFloat(document.getElementById("editProductPrice").value) || 0;
+        const type = document.getElementById("editProductType").value;
+        const img = document.getElementById("editProductImg").value.trim() || "pict/logo/LOGO.png";
+
+        if (!name) {
+            showWebAlert("Nama produk wajib diisi!", "Input Tidak Lengkap", "error");
+            return;
+        }
+
+        const isCustom = type === "custom";
+        let customKey = null;
+
+        if (isCustom) {
+            const existingProd = idRaw ? menuItems.find(p => Number(p.id) === Number(idRaw)) : null;
+            customKey = (existingProd && existingProd.customKey) ? existingProd.customKey : ("custom_" + Date.now());
+            const catLabel = document.getElementById("editVariantCategoryLabel").value.trim() || "Pilihan Varian";
+            const rows = document.querySelectorAll("#variantRowsContainer .variant-editor-row");
+            const categoriesMap = {};
+
+            rows.forEach(row => {
+                const vCat = row.querySelector(".var-cat-input").value.trim() || "Pilihan Varian";
+                const vName = row.querySelector(".var-name-input").value.trim();
+                const vPrice = parseFloat(row.querySelector(".var-price-input").value);
+                if (vName) {
+                    if (!categoriesMap[vCat]) categoriesMap[vCat] = [];
+                    categoriesMap[vCat].push({
+                        name: vName,
+                        price: !isNaN(vPrice) ? vPrice : price
+                    });
+                }
+            });
+
+            if (Object.keys(categoriesMap).length === 0) {
+                showWebAlert("Produk Custom minimal harus memiliki 1 varian rasa/jenis!", "Varian Kosong", "error");
+                return;
+            }
+
+            const iconMap = { makanan: "fa-cookie-bite", minuman: "fa-glass-water", aksesoris: "fa-gem" };
+            customProductVariants[customKey] = {
+                modalTitle: `Pilih Varian ${name}`,
+                icon: iconMap[category] || "fa-tags",
+                categoryLabel: catLabel,
+                optionLabel: "Varian Rasa & Harga",
+                categories: categoriesMap
+            };
+        }
+
+        if (idRaw) {
+            const idx = menuItems.findIndex(p => Number(p.id) === Number(idRaw));
+            if (idx > -1) {
+                if (!isCustom && menuItems[idx].customKey) {
+                    delete customProductVariants[menuItems[idx].customKey];
+                }
+                menuItems[idx] = {
+                    ...menuItems[idx],
+                    name,
+                    category,
+                    price,
+                    img,
+                    isCustom,
+                    ...(isCustom ? { customKey } : {})
+                };
+                if (!isCustom) delete menuItems[idx].customKey;
+            }
+        } else {
+            const maxId = menuItems.reduce((m, p) => Math.max(m, Number(p.id) || 0), 0);
+            const newProd = {
+                id: maxId + 1,
+                name,
+                category,
+                price,
+                img,
+                isCustom,
+                ...(isCustom ? { customKey } : {})
+            };
+            menuItems.push(newProd);
+        }
+
+        persistCatalog();
+        renderMenu();
+        renderAdminCatalogTable();
+        document.getElementById("productEditorModal").classList.remove("active");
+        showWebAlert("Katalog produk & varian berhasil diperbarui!", "Produk Tersimpan", "success");
+    });
+
     on("btnPrintBluetooth80", "click", () => {
         if (currentReceiptData) printReceiptBluetooth(currentReceiptData);
     });
@@ -1628,9 +2171,10 @@ const initEventListeners = () => {
 
         localStorage.setItem("sweet_memories_settings", JSON.stringify(appSettings));
         if (db) db.ref("sweet_memories/settings").set(appSettings);
+        persistCatalog();
         applySettingsToForm();
         updateCartUI();
-        showWebAlert("Pengaturan sistem berhasil disimpan!", "Berhasil Disimpan", "success");
+        showWebAlert("Pengaturan sistem & katalog berhasil disimpan!", "Berhasil Disimpan", "success");
     });
 
     on("btnClearHistory", "click", () => {
@@ -1643,7 +2187,7 @@ const initEventListeners = () => {
     });
 
     on("btnBackupData", "click", () => {
-        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ settings: appSettings, transactions, pendingOrders }, null, 2));
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ settings: appSettings, catalog: { menuItems, customProductVariants }, transactions, pendingOrders }, null, 2));
         const a = document.createElement('a');
         a.href = dataStr;
         a.download = `Backup_Kasir_SweetMemories_${Date.now()}.json`;
@@ -1758,17 +2302,17 @@ const initEventListeners = () => {
                     </tr>
                     <tr>
                         <td colspan="13" style="border: none; padding: 0 0 12px 0;" class="sub-box">
-                            ${appSettings.address} | Telp: ${appSettings.phone} &bull; Dicetak pada: ${printDate} WIB
+                            ${appSettings.address} | Telp: ${appSettings.phone} • Dicetak pada: ${printDate} WIB
                         </td>
                     </tr>
                     <thead>
                         <tr>
                             <th style="width: 45px;">No</th>
                             <th style="width: 100px;">ID Transaksi</th>
-                            <th style="width: 145px;">Tanggal &amp; Waktu</th>
+                            <th style="width: 145px;">Tanggal & Waktu</th>
                             <th style="width: 165px;">Nama Pelanggan</th>
                             <th style="width: 125px;">Tipe Pelanggan</th>
-                            <th style="width: 310px;">Detail Pesanan (Menu &amp; Jumlah)</th>
+                            <th style="width: 310px;">Detail Pesanan (Menu & Jumlah)</th>
                             <th style="width: 95px;">Total Qty</th>
                             <th style="width: 95px;">Metode</th>
                             <th style="width: 120px;">Subtotal</th>
@@ -1806,7 +2350,7 @@ const initEventListeners = () => {
         a.download = `Laporan_SweetMemories_${new Date().toISOString().slice(0, 10)}.xls`;
         document.body.appendChild(a);
         a.click();
-        document.body.removeChild(a);
+        a.remove();
         URL.revokeObjectURL(url);
     });
 };
