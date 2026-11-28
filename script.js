@@ -1294,6 +1294,28 @@ const updatePendingUI = () => {
             <li><span>${i.qty}x ${i.name}</span><span>${formatRupiah(i.price * i.qty)}</span></li>
         `).join("");
 
+        const actionSectionHTML = isAdmin
+            ? `
+                <div class="pending-btn-group">
+                    <button type="button" class="btn-resume-pending" onclick="resumePendingOrder('${order.id}')">
+                        <i class="fa-solid fa-cart-arrow-down"></i> Lanjutkan ke Kasir
+                    </button>
+                    <button type="button" class="btn-delete-trx" onclick="deletePendingOrder('${order.id}')">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            `
+            : `
+                <div class="guest-pending-actions">
+                    <button type="button" class="btn-wa-confirm" onclick="confirmPendingViaWhatsApp('${order.id}')">
+                        <i class="fa-brands fa-whatsapp"></i> Konfirmasi ke Admin via WhatsApp
+                    </button>
+                    <button type="button" class="btn-download-status" style="width: 100%;" onclick="downloadPendingStatusImage('${order.id}', 'png')">
+                        <i class="fa-solid fa-image"></i> Simpan Bukti PNG
+                    </button>
+                </div>
+            `;
+
         const card = document.createElement("div");
         card.className = "pending-card";
         card.innerHTML = `
@@ -1305,37 +1327,15 @@ const updatePendingUI = () => {
                     </div>
                     <span class="pending-badge-type">${order.type}</span>
                 </div>
+                ${!isAdmin ? `
                 <div class="pending-status-pill">
                     <i class="fa-solid fa-clock-rotate-left"></i> Status: Pending (Menunggu Cek Admin)
-                </div>
+                </div>` : ""}
                 <ul class="pending-items-list" style="margin-top: 10px;">${itemsListHTML}</ul>
             </div>
             <div class="pending-card-footer">
                 <div class="pending-total-row"><span>Total Sementara</span><span>${formatRupiah(order.total)}</span></div>
-                
-                <!-- Aksi Pembeli: Konfirmasi WhatsApp & Simpan Gambar Status JPG/PNG -->
-                <div class="guest-pending-actions">
-                    <button type="button" class="btn-wa-confirm" onclick="confirmPendingViaWhatsApp('${order.id}')">
-                        <i class="fa-brands fa-whatsapp"></i> Konfirmasi ke Admin via WhatsApp
-                    </button>
-                    <div class="pending-img-downloads">
-                        <button type="button" class="btn-download-status" onclick="downloadPendingStatusImage('${order.id}', 'png')">
-                            <i class="fa-solid fa-image"></i> Simpan Bukti PNG
-                        </button>
-                        <button type="button" class="btn-download-status" onclick="downloadPendingStatusImage('${order.id}', 'jpg')">
-                            <i class="fa-solid fa-file-image"></i> Simpan Bukti JPG
-                        </button>
-                    </div>
-                </div>
-
-                <div class="pending-btn-group">
-                    <button type="button" class="btn-resume-pending" onclick="resumePendingOrder('${order.id}')">
-                        <i class="fa-solid fa-cart-arrow-down"></i> Lanjutkan ke Kasir
-                    </button>
-                    <button type="button" class="btn-delete-trx" onclick="deletePendingOrder('${order.id}')">
-                        <i class="fa-solid fa-trash-can"></i>
-                    </button>
-                </div>
+                ${actionSectionHTML}
             </div>
         `;
         grid.appendChild(card);
