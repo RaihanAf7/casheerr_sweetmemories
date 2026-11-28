@@ -2439,3 +2439,642 @@ body.dark-mode .thermal-receipt * {
         padding: 6px;
     }
 }
+
+/* ==========================================================================
+16. UPGRADE TAMPILAN: GLASS CREAM & COKELAT (Sweet Memories)
+   Hanya gaya visual & penempatan lewat CSS. Hapus dari sini ke bawah
+   kalau ingin kembali ke tampilan lama.
+   ========================================================================== */
+:root {
+    --bg-main: #F3E8D8;
+    --bg-card: #FFFBF5;
+    --accent-color: #3B221E;
+    --accent-hover: #2A1612;
+    --accent-light: #9A5B3E;
+    --accent-subtle: rgba(185, 130, 79, 0.14);
+    --text-primary: #2D1916;
+    --text-secondary: #7A5F55;
+    --border-color: rgba(120, 80, 60, 0.16);
+    --caramel: #B9824F;
+    --caramel-soft: rgba(185, 130, 79, 0.16);
+    --glass-bg: rgba(255, 249, 240, 0.58);
+    --glass-bg-strong: rgba(255, 250, 243, 0.82);
+    --glass-chip: rgba(255, 255, 255, 0.5);
+    --glass-border: rgba(255, 255, 255, 0.65);
+    --glass-shadow: 0 8px 32px rgba(74, 46, 36, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    --body-wash:
+        radial-gradient(700px 520px at 8% 0%, rgba(214, 168, 118, 0.5), transparent 62%),
+        radial-gradient(800px 600px at 98% 18%, rgba(150, 96, 70, 0.3), transparent 62%),
+        radial-gradient(900px 700px at 55% 108%, rgba(232, 204, 166, 0.7), transparent 62%);
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 22px;
+    --shadow-xs: 0 1px 2px rgba(59, 34, 30, 0.06);
+    --shadow-sm: 0 4px 18px rgba(74, 46, 36, 0.08);
+    --shadow-lg: 0 24px 60px rgba(32, 16, 12, 0.28);
+    --shadow-accent: 0 6px 16px rgba(59, 34, 30, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    --ring: 0 0 0 3px rgba(185, 130, 79, 0.3);
+    --transition-fast: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.dark-mode {
+    --bg-main: #17100E;
+    --caramel: #D9A978;
+    --caramel-soft: rgba(217, 169, 120, 0.16);
+    --accent-subtle: rgba(217, 169, 120, 0.14);
+    --border-color: rgba(255, 235, 215, 0.12);
+    --glass-bg: rgba(46, 30, 25, 0.55);
+    --glass-bg-strong: rgba(36, 24, 20, 0.82);
+    --glass-chip: rgba(255, 255, 255, 0.06);
+    --glass-border: rgba(255, 235, 215, 0.12);
+    --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 235, 215, 0.08);
+    --body-wash:
+        radial-gradient(700px 520px at 8% 0%, rgba(160, 100, 70, 0.32), transparent 62%),
+        radial-gradient(800px 600px at 98% 18%, rgba(110, 70, 50, 0.3), transparent 62%),
+        radial-gradient(900px 700px at 55% 108%, rgba(90, 55, 40, 0.4), transparent 62%);
+    --ring: 0 0 0 3px rgba(217, 169, 120, 0.3);
+}
+
+body {
+    background-color: var(--bg-main);
+    background-image: var(--body-wash);
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}
+
+* { scrollbar-width: thin; scrollbar-color: rgba(120, 80, 60, 0.3) transparent; }
+*::-webkit-scrollbar { width: 7px; height: 7px; }
+*::-webkit-scrollbar-thumb { background: rgba(120, 80, 60, 0.3); border-radius: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+button:focus-visible, a:focus-visible { outline: 2px solid var(--caramel); outline-offset: 2px; }
+.input-meta:focus, .search-box input:focus, .cash-input-group input:focus {
+    box-shadow: var(--ring);
+    border-color: var(--caramel);
+}
+
+/* ---------- Panel kaca (sidebar, header, keranjang, kartu) ---------- */
+.sidebar, .top-header, .cart-section, .table-card, .stat-card, .pending-card,
+.settings-sidebar, .settings-content,
+body.dark-mode .sidebar, body.dark-mode .top-header, body.dark-mode .cart-section,
+body.dark-mode .table-card, body.dark-mode .stat-card, body.dark-mode .pending-card,
+body.dark-mode .settings-content {
+    background-color: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+}
+body.dark-mode .settings-sidebar { background-color: var(--glass-bg); border-color: var(--glass-border); }
+
+.menu-card, body.dark-mode .menu-card {
+    background-color: var(--glass-bg-strong);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 4px 18px rgba(74, 46, 36, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.cart-item, .cart-summary, .cart-empty, .change-info, .payment-total, .pay-method,
+body.dark-mode .cart-item, body.dark-mode .payment-total, body.dark-mode .change-info, body.dark-mode .pay-method {
+    background-color: var(--glass-chip);
+    border-color: var(--glass-border);
+}
+.date-now, .cashier-info, .search-box input, .input-meta, .cash-input-group input,
+.cat-btn, .btn-secondary, .setting-tab, .type-btn, .order-type-selector, .btn-quick, .btn-hold {
+    background-color: var(--glass-chip);
+    border-color: var(--glass-border);
+}
+body.dark-mode .input-meta, body.dark-mode .cash-input-group input, body.dark-mode .cat-btn,
+body.dark-mode .btn-secondary, body.dark-mode .setting-tab, body.dark-mode .type-btn {
+    background-color: var(--glass-chip);
+    border-color: var(--glass-border);
+}
+body.dark-mode .cat-btn.active, body.dark-mode .type-btn.active, body.dark-mode .setting-tab.active {
+    background-color: #6B4239;
+}
+
+/* ---------- Penempatan desktop: panel melayang dengan jarak ---------- */
+@media (min-width: 769px) {
+    .app-container {
+        padding: 14px;
+        gap: 14px;
+        align-items: start;
+        height: 100vh;
+        height: 100dvh;
+    }
+    .sidebar, .cart-section {
+        height: calc(100vh - 28px);
+        height: calc(100dvh - 28px);
+        top: 14px;
+        border-radius: 28px;
+    }
+    .cart-section { position: sticky; }
+    .main-content {
+        height: calc(100vh - 28px);
+        height: calc(100dvh - 28px);
+        padding: 0 8px 0 2px;
+        gap: 16px;
+    }
+    .top-header { border-radius: 24px; padding: 11px 16px; }
+}
+
+/* ---------- Sidebar ---------- */
+.brand-logo { border-color: #fff; box-shadow: 0 0 0 2px var(--caramel), 0 4px 12px rgba(185, 130, 79, 0.35); }
+.brand-text h2 { letter-spacing: -0.015em; }
+.brand { border-bottom: 1px solid var(--border-color); }
+.nav-link { font-weight: 500; border-radius: var(--radius-md); }
+.nav-link:hover { background: var(--caramel-soft); transform: translateX(2px); }
+.nav-link.active {
+    font-weight: 600;
+    background: linear-gradient(135deg, #5A362E, #3B221E);
+    box-shadow: var(--shadow-accent);
+}
+.nav-link.active::before {
+    content: "";
+    position: absolute;
+    left: -13px;
+    top: 24%;
+    bottom: 24%;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: var(--caramel);
+}
+.toggle-btn { background: var(--glass-bg-strong); border-color: var(--glass-border); }
+.sidebar-copyright { border-top: 1px solid var(--border-color); }
+
+/* ---------- Header ---------- */
+.search-box input { border-radius: 999px; }
+.status-online i { animation: syncPulse 2.4s ease-in-out infinite; }
+@keyframes syncPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+/* ---------- Kategori ---------- */
+.cat-btn { font-weight: 500; padding: 9px 18px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.cat-btn:hover { transform: translateY(-1px); background: var(--caramel-soft); }
+.cat-btn.active { font-weight: 600; background: linear-gradient(135deg, #5A362E, #3B221E); box-shadow: var(--shadow-accent); }
+
+/* ---------- Kartu menu ---------- */
+.menu-grid { gap: 18px; }
+.menu-card {
+    border-radius: 24px;
+    padding: 9px 9px 13px;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+.menu-card:hover {
+    transform: translate3d(0, -5px, 0);
+    border-color: rgba(185, 130, 79, 0.55);
+    box-shadow: 0 16px 34px rgba(74, 46, 36, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.menu-card:active { transform: scale(0.97); }
+.menu-img { height: 124px; border-radius: 17px; margin-bottom: 11px; }
+.menu-info { padding: 0 38px 0 4px; }
+.menu-info h4 { font-weight: 600; font-size: 0.87rem; }
+.menu-price {
+    display: inline-block;
+    margin-top: 2px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--caramel-soft);
+    color: var(--accent-light);
+    font-weight: 700;
+    font-size: 0.84rem;
+}
+body.dark-mode .menu-price { color: var(--caramel); }
+.menu-card::after {
+    bottom: 12px;
+    right: 12px;
+    width: 30px;
+    height: 30px;
+    background: var(--caramel-soft);
+    color: var(--accent-light);
+    border-color: transparent;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, color 0.2s ease;
+}
+.menu-card:hover::after {
+    background: var(--accent-color);
+    color: #FFF9F2;
+    border-color: transparent;
+    transform: rotate(90deg) scale(1.08);
+}
+body.dark-mode .menu-card:hover::after { background: var(--caramel); color: #2A1612; }
+
+/* ---------- Keranjang ---------- */
+.cart-header { border-bottom: 1px solid var(--border-color); }
+.cart-header h3 { font-weight: 700; }
+.order-type-selector { border-radius: var(--radius-md); }
+.type-btn { font-weight: 500; padding: 8px 4px; }
+.type-btn.active { background: var(--glass-bg-strong); box-shadow: 0 2px 8px rgba(59, 34, 30, 0.14); }
+.cart-item { border-radius: var(--radius-md); transition: border-color 0.18s ease, box-shadow 0.18s ease; }
+.cart-item:hover { border-color: rgba(185, 130, 79, 0.5); box-shadow: var(--shadow-sm); }
+.cart-empty { border-radius: var(--radius-lg); border-style: dashed; }
+.cart-empty i { color: var(--caramel); opacity: 0.7; }
+.cart-summary { border-radius: var(--radius-lg); }
+.total-row { font-size: 1.22rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; border-top: 1px solid var(--border-color); }
+.btn-checkout, .btn-confirm, .btn-save-settings, .btn-resume-pending {
+    background: linear-gradient(135deg, #5A362E, #3B221E);
+    box-shadow: var(--shadow-accent);
+    transition: var(--transition-fast);
+}
+body.dark-mode .btn-checkout, body.dark-mode .btn-confirm,
+body.dark-mode .btn-save-settings, body.dark-mode .btn-resume-pending { background: #6B4239; }
+.btn-checkout { padding: 14px; font-size: 0.94rem; border-radius: var(--radius-md); }
+.btn-confirm { padding: 14px; border-radius: var(--radius-md); }
+.btn-bt-print { background: var(--success-color); }
+.btn-checkout:hover:not(:disabled), .btn-confirm:hover:not(:disabled),
+.btn-save-settings:hover, .btn-resume-pending:hover {
+    transform: translate3d(0, -2px, 0);
+    box-shadow: 0 12px 24px rgba(59, 34, 30, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.btn-checkout:active:not(:disabled), .btn-confirm:active:not(:disabled), .btn-save-settings:active {
+    transform: scale(0.98);
+}
+.btn-hold, .btn-quick, .btn-secondary, .btn-download-status { transition: var(--transition-fast); }
+.btn-hold:hover:not(:disabled), .btn-quick:hover, .btn-secondary:hover, .btn-download-status:hover {
+    background: var(--caramel-soft);
+    border-color: rgba(185, 130, 79, 0.5);
+    transform: translate3d(0, -1px, 0);
+}
+.btn-excel { box-shadow: 0 6px 14px rgba(33, 115, 70, 0.28); transition: var(--transition-fast); }
+.btn-excel:hover { transform: translate3d(0, -2px, 0); box-shadow: 0 10px 20px rgba(33, 115, 70, 0.34); }
+
+/* ---------- Halaman, statistik, tabel ---------- */
+.section-title h2 { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; }
+.section-title h2 i { color: var(--caramel); }
+.stat-card { border-radius: var(--radius-lg); padding: 18px; transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.stat-card:hover { transform: translateY(-2px); }
+.stat-icon { background: var(--caramel-soft); color: var(--accent-light); border-color: transparent; border-radius: var(--radius-md); }
+body.dark-mode .stat-icon { color: var(--caramel); }
+.stat-card h3 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.table-card { border-radius: var(--radius-lg); }
+.data-table th { font-weight: 600; font-size: 0.78rem; background: var(--caramel-soft); color: var(--accent-color); }
+body.dark-mode .data-table th { background: var(--caramel-soft); }
+.data-table th:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.data-table th:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.data-table td, .data-table th { border-bottom-color: var(--border-color); }
+.data-table tbody tr { transition: background 0.15s ease; }
+.data-table tbody tr:hover td { background: var(--caramel-soft); }
+.data-table tbody tr:last-child td { border-bottom: none; }
+
+/* ---------- Antrean pending ---------- */
+.pending-card { border-radius: var(--radius-lg); border-left: 4px solid var(--caramel); transition: transform 0.2s ease; }
+.pending-card:hover { transform: translateY(-2px); }
+.pending-card-header, .pending-card-footer { border-color: var(--border-color); }
+.nav-badge { box-shadow: 0 2px 6px rgba(192, 74, 74, 0.4); }
+
+/* ---------- Pengaturan ---------- */
+.settings-sidebar, .settings-content { border-radius: var(--radius-lg); }
+.setting-tab { font-weight: 500; transition: var(--transition-fast); }
+.setting-tab:hover:not(.active) { background: var(--caramel-soft); color: var(--accent-color); }
+.setting-tab.active { background: linear-gradient(135deg, #5A362E, #3B221E); font-weight: 600; box-shadow: var(--shadow-accent); }
+.setting-panel h3 { border-bottom: 1px solid var(--border-color); }
+input:checked + .slider { background-color: var(--caramel); }
+.slider:before { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+
+/* ---------- Modal kaca ---------- */
+.modal-overlay {
+    background: rgba(45, 25, 22, 0.42);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+.modal-card, body.dark-mode .modal-card {
+    background-color: var(--glass-bg-strong);
+    border: 1px solid var(--glass-border);
+    border-radius: 28px;
+    padding: 24px;
+    box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+    backdrop-filter: blur(26px) saturate(160%);
+    transform: scale(0.94) translateY(8px);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.modal-overlay.active .modal-card { transform: scale(1) translateY(0); }
+.modal-header { border-bottom: 1px solid var(--border-color); }
+.modal-header h3 { font-weight: 700; letter-spacing: -0.01em; }
+.modal-close { background: var(--glass-chip); border-color: var(--glass-border); transition: var(--transition-fast); }
+.modal-close:hover { background: var(--danger-color); color: #fff; border-color: var(--danger-color); transform: rotate(90deg); }
+.payment-total { border-radius: var(--radius-lg); padding: 16px; background-color: var(--caramel-soft); border-color: transparent; }
+.payment-total h2 { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pay-method { border-radius: var(--radius-md); padding: 13px 10px; border-width: 1.5px; transition: var(--transition-fast); }
+.pay-method:hover { border-color: rgba(185, 130, 79, 0.6); transform: translateY(-1px); }
+.pay-method.active, body.dark-mode .pay-method.active {
+    border-color: var(--caramel);
+    background-color: var(--caramel-soft);
+    box-shadow: var(--ring);
+}
+.change-info strong { font-size: 1.02rem; font-variant-numeric: tabular-nums; }
+.qris-box { border-radius: var(--radius-lg); background: var(--glass-chip); border-color: var(--border-color); }
+.qris-barcode-img { border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+.web-alert-icon { width: 60px; height: 60px; font-size: 1.7rem; background: var(--caramel-soft); color: var(--accent-light); }
+.web-alert-icon.success { background: rgba(74, 124, 89, 0.14); color: var(--success-color); }
+.web-alert-icon.error { background: var(--danger-subtle); color: var(--danger-color); }
+
+/* ---------- Mobile ---------- */
+@media (max-width: 768px) {
+    .sidebar { background-color: var(--glass-bg-strong); border-radius: 0 28px 28px 0; }
+    .cart-section { background-color: var(--glass-bg-strong); border-radius: 28px 0 0 28px; }
+    body.dark-mode .sidebar, body.dark-mode .cart-section { background-color: var(--glass-bg-strong); }
+    .top-header { border-radius: 20px; }
+    .menu-img { height: 108px; }
+    .menu-grid { gap: 12px; }
+    .menu-card { padding: 8px 8px 11px; border-radius: 20px; }
+    .menu-info { padding-right: 34px; }
+    .mobile-cart-fab {
+        background: linear-gradient(135deg, #5A362E, #3B221E);
+        box-shadow: 0 10px 24px rgba(59, 34, 30, 0.4);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    .mobile-cart-fab span { background: var(--caramel); color: #2A1612; }
+    .nav-link.active::before { left: -14px; }
+}
+
+/* Struk cetak tetap polos */
+@media print {
+    .receipt-modal-card { background: #fff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
+}
+
+
+/* ==========================================================================
+17. POLISH PROFESIONAL & POP-UP POSTER (tema kaca cream-cokelat)
+   Tambahan di atas bagian 16. Hapus blok ini kalau tidak cocok.
+   ========================================================================== */
+::selection { background: rgba(185, 130, 79, 0.35); color: inherit; }
+
+/* ---------- Pop-up poster promosi ---------- */
+#promoPosterModal {
+    background: rgba(48, 28, 22, 0.5);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+}
+.promo-glass-island {
+    width: 100%;
+    max-width: 400px;
+    padding: 14px 14px 16px;
+    gap: 12px;
+    border-radius: 34px;
+    background: rgba(255, 248, 238, 0.64);
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
+    backdrop-filter: blur(28px) saturate(170%);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    box-shadow: 0 30px 70px rgba(32, 16, 12, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+/* Rasio mengikuti poster, jadi tidak ada ruang kosong di bawahnya */
+.promo-slider-viewport {
+    width: min(100%, calc(72vh * 0.8));
+    margin: 0 auto;
+    aspect-ratio: 4 / 5;
+    border-radius: 24px;
+    background: rgba(59, 34, 30, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(120, 80, 60, 0.14);
+}
+.promo-slides-track { height: 100%; }
+.promo-slide { height: 100%; }
+.promo-slide img { width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0; }
+.promo-close-glass {
+    top: -10px;
+    right: -10px;
+    background: rgba(255, 250, 243, 0.95);
+    color: #3B221E;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 8px 20px rgba(32, 16, 12, 0.3);
+}
+.promo-close-glass:hover { background: var(--danger-color); color: #fff; }
+.promo-nav-btn {
+    width: 36px;
+    height: 36px;
+    background: rgba(255, 250, 243, 0.78);
+    color: #3B221E;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    box-shadow: 0 4px 14px rgba(32, 16, 12, 0.22);
+}
+.promo-nav-btn:hover { background: #FFFFFF; }
+.promo-island-dots {
+    background: rgba(59, 34, 30, 0.12);
+    border: 1px solid rgba(120, 80, 60, 0.12);
+}
+.promo-dot { background: rgba(59, 34, 30, 0.3); }
+.promo-dot.active { background: #3B221E; }
+body.dark-mode .promo-glass-island {
+    background: rgba(36, 24, 20, 0.7);
+    border-color: rgba(255, 235, 215, 0.14);
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 235, 215, 0.1);
+}
+body.dark-mode .promo-island-dots { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 235, 215, 0.1); }
+body.dark-mode .promo-dot { background: rgba(255, 235, 215, 0.35); }
+body.dark-mode .promo-dot.active { background: #D9A978; }
+
+/* ---------- Header: tombol rapi & seragam ---------- */
+#btnThemeToggle, #btnAdminAuth {
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-radius: 999px;
+    font-weight: 600;
+    text-align: center;
+}
+#btnThemeToggle { width: 40px; padding: 0 !important; }
+.search-box input { height: 40px; padding-top: 0; padding-bottom: 0; }
+.avatar { border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--caramel); }
+.cashier-details strong { font-weight: 600; }
+
+/* ---------- Sidebar ---------- */
+.nav-menu { gap: 6px; }
+.nav-link { font-size: 0.86rem; padding: 12px 14px; }
+.nav-link i { width: 20px; text-align: center; }
+.brand-text small { line-height: 1.35; display: block; margin-top: 2px; }
+
+/* ---------- Kartu menu lebih rapi ---------- */
+.categories { scrollbar-width: none; padding: 4px 2px 8px; }
+.categories::-webkit-scrollbar { display: none; }
+.menu-img { box-shadow: inset 0 0 0 1px rgba(120, 80, 60, 0.12); transition: filter 0.25s ease; }
+.menu-card:hover .menu-img { filter: saturate(1.1) contrast(1.03); }
+.menu-info h4 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.3;
+    margin-bottom: 6px;
+}
+
+/* ---------- Keranjang ---------- */
+.cart-item-info h5 { font-weight: 600; font-size: 0.83rem; }
+.cart-item-info small { font-variant-numeric: tabular-nums; }
+.btn-qty { transition: var(--transition-fast); }
+.btn-qty:hover { transform: scale(1.1); }
+.cart-empty i { font-size: 2.6rem; }
+.summary-row { font-variant-numeric: tabular-nums; }
+.order-meta label { letter-spacing: 0.01em; }
+
+/* ---------- Form & input seragam ---------- */
+.input-meta, .cash-input-group input { min-height: 40px; }
+.form-group label { font-weight: 600; color: var(--text-secondary); font-size: 0.78rem; }
+.cash-input-group input { font-variant-numeric: tabular-nums; }
+.btn-quick { font-variant-numeric: tabular-nums; padding: 9px 6px; }
+
+/* ---------- Tabel & statistik ---------- */
+.data-table td { font-variant-numeric: tabular-nums; }
+.data-table td:first-child { font-weight: 600; }
+.stat-icon { width: 50px; height: 50px; padding: 0; display: grid; place-items: center; flex-shrink: 0; }
+.stat-card small { font-weight: 500; }
+.text-center { padding: 22px 12px !important; }
+
+/* ---------- Satu momen animasi saat halaman dibuka (desktop) ---------- */
+@keyframes panelIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@media (min-width: 769px) {
+    .sidebar { animation: panelIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+    .top-header { animation: panelIn 0.5s 0.06s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+    .cart-section { animation: panelIn 0.5s 0.12s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+}
+
+@media (max-width: 768px) {
+    .promo-glass-island { max-width: 92vw; padding: 12px 12px 14px; border-radius: 30px; }
+    .promo-slider-viewport { width: min(100%, calc(66vh * 0.8)); }
+}
+
+
+/* ==========================================================================
+18. ANIMASI (murni CSS). Hapus blok ini kalau ingin tampilan diam.
+   Otomatis mati kalau perangkat meminta "kurangi gerakan" (lihat bagian 16).
+   ========================================================================== */
+@keyframes riseIn   { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes cardIn   { from { opacity: 0; transform: translateY(20px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes pageIn   { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
+@keyframes rowIn    { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes itemIn   { from { opacity: 0; transform: translateX(22px) scale(0.96); } to { opacity: 1; transform: translateX(0) scale(1); } }
+@keyframes popBounce { 0% { transform: scale(0.85); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes shine    { to { left: 140%; } }
+@keyframes sweep    { to { transform: translateX(120%); } }
+@keyframes shimmer  { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes drift    { from { transform: translate3d(-3%, 2%, 0) rotate(0deg) scale(1); } to { transform: translate3d(3%, -3%, 0) rotate(8deg) scale(1.1); } }
+@keyframes badgePulse { 0% { box-shadow: 0 0 0 0 rgba(192, 74, 74, 0.55); } 70%, 100% { box-shadow: 0 0 0 9px rgba(192, 74, 74, 0); } }
+@keyframes readyGlow  { 0%, 100% { box-shadow: 0 6px 16px rgba(59, 34, 30, 0.3), 0 0 0 0 rgba(185, 130, 79, 0.5); } 50% { box-shadow: 0 8px 22px rgba(59, 34, 30, 0.36), 0 0 0 7px rgba(185, 130, 79, 0); } }
+@keyframes fabFloat   { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes qrisPulse  { 0%, 100% { box-shadow: 0 0 0 0 rgba(217, 130, 43, 0.4); } 50% { box-shadow: 0 0 0 7px rgba(217, 130, 43, 0); } }
+
+/* 1. Latar bergerak pelan (cahaya karamel & mocha) */
+body::before {
+    content: "";
+    position: fixed;
+    inset: -20%;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(38% 34% at 22% 30%, rgba(201, 150, 100, 0.34), transparent 70%),
+        radial-gradient(34% 30% at 78% 70%, rgba(120, 75, 55, 0.2), transparent 70%);
+    animation: drift 30s ease-in-out infinite alternate;
+    will-change: transform;
+}
+body.dark-mode::before {
+    background:
+        radial-gradient(38% 34% at 22% 30%, rgba(170, 110, 75, 0.22), transparent 70%),
+        radial-gradient(34% 30% at 78% 70%, rgba(90, 55, 40, 0.3), transparent 70%);
+}
+@media print { body::before { display: none !important; } }
+
+/* 2. Pindah halaman: muncul dengan efek blur-ke-jernih */
+.page-content.active { animation: pageIn 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* 3. Kartu menu muncul berurutan (diulang tiap ganti kategori / cari) */
+.menu-card { animation: cardIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.menu-card:nth-child(1)  { animation-delay: 0.02s; }
+.menu-card:nth-child(2)  { animation-delay: 0.06s; }
+.menu-card:nth-child(3)  { animation-delay: 0.10s; }
+.menu-card:nth-child(4)  { animation-delay: 0.14s; }
+.menu-card:nth-child(5)  { animation-delay: 0.18s; }
+.menu-card:nth-child(6)  { animation-delay: 0.22s; }
+.menu-card:nth-child(7)  { animation-delay: 0.26s; }
+.menu-card:nth-child(8)  { animation-delay: 0.30s; }
+.menu-card:nth-child(9)  { animation-delay: 0.34s; }
+.menu-card:nth-child(10) { animation-delay: 0.38s; }
+.menu-card:nth-child(n+11) { animation-delay: 0.42s; }
+
+/* 4. Kilau cahaya menyapu kartu menu saat disorot */
+.menu-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.5) 50%, transparent 65%);
+    transform: translateX(-120%);
+}
+.menu-card:hover::before { animation: sweep 0.75s ease; }
+body.dark-mode .menu-card::before { background: linear-gradient(115deg, transparent 35%, rgba(255, 235, 215, 0.14) 50%, transparent 65%); }
+
+/* 5. Foto produk: efek memuat (shimmer) sebentar */
+.menu-img {
+    background-image: linear-gradient(110deg, #EADCCB 30%, #F8EEDF 50%, #EADCCB 70%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear 3;
+}
+body.dark-mode .menu-img { background-image: linear-gradient(110deg, #2E201C 30%, #3F2C26 50%, #2E201C 70%); }
+
+/* 6. Sidebar & header: ikon hidup */
+.nav-link i { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.nav-link:hover i { transform: scale(1.18) rotate(-8deg); }
+.brand-logo { transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.brand-logo:hover { transform: rotate(-10deg) scale(1.1); }
+#themeToggleIcon { transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+#btnThemeToggle:hover #themeToggleIcon { transform: rotate(40deg) scale(1.2); }
+.cat-btn:active { transform: scale(0.95); }
+.nav-badge { animation: badgePulse 2s ease-out infinite; }
+
+/* 7. Keranjang: item masuk dari kanan, tombol Bayar berkilau */
+.cart-item { animation: itemIn 0.36s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.btn-checkout { position: relative; overflow: hidden; }
+.btn-checkout::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -60%;
+    width: 40%;
+    height: 100%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+    transform: skewX(-20deg);
+    pointer-events: none;
+}
+.btn-checkout:hover:not(:disabled)::before { animation: shine 0.8s ease; }
+.btn-checkout:not(:disabled) { animation: readyGlow 2.8s ease-in-out infinite; }
+
+/* 8. Statistik, antrean, dan baris tabel muncul berurutan */
+.page-content.active .stat-card { animation: riseIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.page-content.active .stat-card:nth-child(1) { animation-delay: 0.05s; }
+.page-content.active .stat-card:nth-child(2) { animation-delay: 0.13s; }
+.page-content.active .stat-card:nth-child(3) { animation-delay: 0.21s; }
+.pending-card { animation: riseIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.pending-card:nth-child(2) { animation-delay: 0.06s; }
+.pending-card:nth-child(3) { animation-delay: 0.12s; }
+.pending-card:nth-child(4) { animation-delay: 0.18s; }
+.pending-card:nth-child(n+5) { animation-delay: 0.24s; }
+.data-table tbody tr { animation: rowIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.data-table tbody tr:nth-child(2) { animation-delay: 0.03s; }
+.data-table tbody tr:nth-child(3) { animation-delay: 0.06s; }
+.data-table tbody tr:nth-child(4) { animation-delay: 0.09s; }
+.data-table tbody tr:nth-child(5) { animation-delay: 0.12s; }
+.data-table tbody tr:nth-child(6) { animation-delay: 0.15s; }
+.data-table tbody tr:nth-child(7) { animation-delay: 0.18s; }
+.data-table tbody tr:nth-child(8) { animation-delay: 0.21s; }
+.data-table tbody tr:nth-child(n+9) { animation-delay: 0.24s; }
+
+/* 9. Pop-up: kartu memantul halus, isinya naik berurutan */
+.modal-card { transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.modal-overlay.active .modal-card > * { animation: riseIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.modal-overlay.active .modal-card > *:nth-child(2) { animation-delay: 0.05s; }
+.modal-overlay.active .modal-card > *:nth-child(3) { animation-delay: 0.09s; }
+.modal-overlay.active .modal-card > *:nth-child(4) { animation-delay: 0.13s; }
+.modal-overlay.active .modal-card > *:nth-child(5) { animation-delay: 0.17s; }
+.modal-overlay.active .modal-card > *:nth-child(n+6) { animation-delay: 0.21s; }
+.promo-glass-island { animation: islandExpand 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+/* 10. QRIS: menunggu berdenyut, berhasil memantul */
+.qris-status-badge.waiting { animation: qrisPulse 1.8s ease-in-out infinite; }
+.qris-status-badge.paid { animation: popBounce 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+/* 11. HP: tombol keranjang mengambang pelan */
+@media (max-width: 768px) {
+    .mobile-cart-fab { animation: fabFloat 3.2s ease-in-out infinite; }
+}
