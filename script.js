@@ -1653,11 +1653,13 @@ const startQrisSession = (amount) => {
 
             let notifTime = Number(notif.timestamp) || Date.now();
             if (notifTime > 0 && notifTime < 1e12) notifTime *= 1000;
-            const notifText = String(notif.text || "");
+
+            // Hapus bagian desimal (,00 atau .00 di akhir angka) sebelum ambil digit
+            const notifText = String(notif.text || "").replace(/[,.]00\b/g, "");
             const cleanDigits = notifText.replace(/[^\d]/g, "");
             const targetAmountStr = String(Math.round(Number(amount)));
 
-            if (notifTime >= sessionStartTime - 10000 && cleanDigits.includes(targetAmountStr)) {
+            if (notifTime >= sessionStartTime - 15000 && cleanDigits.includes(targetAmountStr)) {
                 updateQrisPaymentUI(true);
                 sessionRef.update({
                     status: "PAID",
