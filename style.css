@@ -2035,3 +2035,244 @@ input:checked + .slider:before {
 #productEditorModal {
     z-index: 1100;
 }
+
+/* ==========================================================================
+13. MODAL POPUP POSTER PROMOSI (DYNAMIC ISLAND GLASSMORPHISM & AUTO SLIDE)
+   ========================================================================== */
+#promoPosterModal {
+    z-index: 1500;
+    padding: 18px;
+    background: rgba(15, 12, 11, 0.55);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.promo-glass-island {
+    position: relative;
+    max-width: 390px;
+    width: 100%;
+    padding: 12px 12px 14px;
+    border-radius: 32px;
+    /* Efek Dynamic Island Kaca */
+    background: rgba(22, 22, 24, 0.62);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    box-shadow:
+        0 24px 50px rgba(0, 0, 0, 0.45),
+        inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    animation: islandExpand 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes islandExpand {
+    from {
+        opacity: 0;
+        transform: scale(0.84) translateY(-16px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.promo-close-glass {
+    position: absolute;
+    top: -12px;
+    right: -10px;
+    z-index: 10;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: rgba(25, 25, 28, 0.78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    font-size: 1.3rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.promo-close-glass:hover {
+    background: rgba(192, 74, 74, 0.9);
+    transform: scale(1.08);
+}
+
+.promo-slider-viewport {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 22px;
+}
+
+.promo-slides-track {
+    display: flex;
+    transition: transform 0.45s cubic-bezier(0.25, 1, 0.5, 1);
+    width: 100%;
+}
+
+.promo-slide {
+    min-width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.promo-slide img {
+    width: 100%;
+    max-height: 75vh;
+    object-fit: contain;
+    border-radius: 22px;
+    display: block;
+    user-select: none;
+}
+
+.promo-nav-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(20, 20, 22, 0.48);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    font-size: 0.78rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.promo-nav-btn:hover {
+    background: rgba(20, 20, 22, 0.8);
+    transform: translateY(-50%) scale(1.06);
+}
+
+.promo-nav-btn.prev { left: 8px; }
+.promo-nav-btn.next { right: 8px; }
+
+/* Pill Indikator Ala Dynamic Island */
+.promo-island-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.promo-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.4);
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: width 0.3s ease, background 0.3s ease;
+}
+
+.promo-dot.active {
+    width: 22px;
+    background: #ffffff;
+}
+
+/* ==========================================================================
+14. MODE GELAP (DARK MODE COKELAT KOPI PEKAT) & MODE TERANG
+   ========================================================================== */
+body.dark-mode {
+    --bg-main: #18110F;
+    --bg-card: #241916;
+    --bg-sidebar: #140E0C;
+    --text-primary: #FFFFFF;
+    --text-secondary: #D4C3BC;
+    --accent-color: #D7A883;
+    --accent-light: #E6BE9E;
+    --accent-subtle: #33231E;
+    --border-color: #3D2B25;
+}
+
+body.dark-mode .top-header,
+body.dark-mode .sidebar,
+body.dark-mode .cart-section,
+body.dark-mode .menu-card,
+body.dark-mode .table-card,
+body.dark-mode .stat-card,
+body.dark-mode .pending-card,
+body.dark-mode .modal-card,
+body.dark-mode .settings-content {
+    background-color: var(--bg-card);
+    color: #FFFFFF;
+    border-color: var(--border-color);
+}
+
+body.dark-mode .search-box,
+body.dark-mode .input-meta,
+body.dark-mode .cash-input-group input,
+body.dark-mode .cat-btn,
+body.dark-mode .btn-secondary,
+body.dark-mode .type-btn,
+body.dark-mode .setting-tab {
+    background-color: #2E201C;
+    color: #FFFFFF;
+    border-color: #46322B;
+}
+
+body.dark-mode .input-meta::placeholder,
+body.dark-mode .search-box input::placeholder {
+    color: #B8A39A;
+}
+
+body.dark-mode .cat-btn.active,
+body.dark-mode .type-btn.active,
+body.dark-mode .setting-tab.active,
+body.dark-mode .nav-link.active,
+body.dark-mode .btn-checkout,
+body.dark-mode .btn-confirm,
+body.dark-mode .btn-resume-pending,
+body.dark-mode .btn-save-settings {
+    background-color: #6B4239;
+    color: #FFFFFF;
+}
+
+body.dark-mode .cart-item,
+body.dark-mode .pay-method,
+body.dark-mode .payment-total,
+body.dark-mode .change-info {
+    background-color: #2B1E1A;
+    color: #FFFFFF;
+    border-color: #46322B;
+}
+
+body.dark-mode .data-table th {
+    background-color: #2E201C;
+    color: #FFFFFF;
+}
+
+body.dark-mode .data-table td {
+    color: #FFFFFF;
+    border-color: #3D2B25;
+}
+
+/* Pertahankan struk thermal tetap kertas putih & teks hitam agar jelas dibaca/dicetak */
+body.dark-mode .thermal-receipt,
+body.dark-mode .thermal-receipt * {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+}
