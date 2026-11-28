@@ -39,6 +39,12 @@ let currentReceiptData = null;
 let selectedCustomProduct = null;
 let btPrinterCharacteristic = null;
 
+// State Nomor Antrean Berurut & Proteksi Klik Ganda
+let cartQueueNo = null;          // nomor antrean yang "dibawa" dari pesanan pending yang dilanjutkan
+let queueCounter = 0;            // nomor terakhir yang sudah dipakai (sinkron dengan Firebase)
+let isProcessingPayment = false;
+let isSubmittingOrder = false;
+
 // State Integrasi Pembayaran QRIS
 let isQrisPaid = false;
 let currentQrisSessionId = null;
@@ -58,7 +64,9 @@ let appSettings = {
     serviceFee: 0,
     receiptHeader: "Selamat Datang di Sweet Memories!",
     receiptFooter: "Terima kasih atas kunjungannya, datang kembali ya! ♥",
-    autoPrint: true
+    autoPrint: true,
+    soundEnabled: true,
+    soundVolume: 70
 };
 
 const defaultMenuItems = [
@@ -116,6 +124,490 @@ let menuItems = JSON.parse(JSON.stringify(defaultMenuItems));
 let customProductVariants = JSON.parse(JSON.stringify(defaultCustomProductVariants));
 
 const formatRupiah = (number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(number || 0);
+
+// ==========================================================================
+// MESIN EFEK SUARA (WEB AUDIO API - TANPA FILE AUDIO EKSTERNAL)
+// ==========================================================================
+let sharedAudioCtx = null;
+let masterGainNode = null;
+
+const getAudioContext = () => {
+    try {
+        if (!sharedAudioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            sharedAudioCtx = new Ctx();
+            masterGainNode = sharedAudioCtx.createGain();
+            masterGainNode.connect(sharedAudioCtx.destination);
+        }
+        if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume();
+        const vol = Math.max(0, Math.min(100, Number(appSettings.soundVolume ?? 70)));
+        masterGainNode.gain.value = vol / 100;
+        return sharedAudioCtx;
+    } catch (e) {
+        return null;
+    }
+};
+
+const playTone = (ctx, { freq, start = 0, dur = 0.25, type = "sine", vol = 0.2, slideTo = null }) => {
+    const t0 = ctx.currentTime + start;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain);
+    gain.connect(masterGainNode);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.05);
+};
+
+// Suara lonceng logam: gabungan beberapa nada harmonik yang meredup berbeda
+const playBell = (ctx, freq, start = 0, dur = 0.9, vol = 0.18) => {
+    [[1, 1], [2.76, 0.45], [5.4, 0.2]].forEach(([mult, amp]) => {
+        playTone(ctx, {
+            freq: freq * mult,
+            start,
+            dur: Math.max(0.15, dur * (1.15 - mult * 0.12)),
+            type: "sine",
+            vol: vol * amp
+        });
+    });
+};
+
+// Desis/klik mekanis (untuk efek laci kasir)
+const playNoise = (ctx, { start = 0, dur = 0.06, vol = 0.12, freq = 5000 }) => {
+    const t0 = ctx.currentTime + start;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = freq;
+    filter.Q.value = 0.8;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(masterGainNode);
+    src.start(t0);
+};
+
+const SOUND_PRESETS = {
+    // Pop kecil saat produk masuk keranjang
+    add: (c) => {
+        playTone(c, { freq: 520, dur: 0.09, type: "triangle", vol: 0.2, slideTo: 840 });
+    },
+    // Suara turun saat item dikurangi
+    remove: (c) => {
+        playTone(c, { freq: 640, dur: 0.1, type: "triangle", vol: 0.16, slideTo: 380 });
+    },
+    // Arpeggio naik C-E-G-C + kilau
+    success: (c) => {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            playTone(c, { freq: f, start: i * 0.08, dur: 0.3, type: "triangle", vol: 0.2 });
+        });
+        playBell(c, 1567.98, 0.34, 0.7, 0.1);
+    },
+    // "Ka-ching!" mesin kasir: klik mekanis + lonceng + koin
+    cash: (c) => {
+        playNoise(c, { dur: 0.05, vol: 0.2, freq: 3500 });
+        playNoise(c, { start: 0.07, dur: 0.04, vol: 0.14, freq: 2400 });
+        playBell(c, 1318.5, 0.14, 1.0, 0.22);
+        playBell(c, 1760, 0.22, 1.1, 0.18);
+        [2093, 2637, 3136].forEach((f, i) => {
+            playTone(c, { freq: f, start: 0.42 + i * 0.06, dur: 0.14, type: "sine", vol: 0.07 });
+        });
+    },
+    // Ding-dong ganda untuk pesanan baru masuk
+    order: (c) => {
+        playBell(c, 880, 0, 0.9, 0.22);
+        playBell(c, 659.25, 0.34, 1.2, 0.22);
+        playBell(c, 880, 0.95, 0.9, 0.16);
+        playBell(c, 659.25, 1.29, 1.2, 0.16);
+    },
+    // Buzzer turun untuk error / stok habis
+    error: (c) => {
+        playTone(c, { freq: 240, dur: 0.18, type: "sawtooth", vol: 0.1, slideTo: 190 });
+        playTone(c, { freq: 190, start: 0.21, dur: 0.28, type: "sawtooth", vol: 0.1, slideTo: 130 });
+    },
+    // Dua nada lembut untuk informasi umum
+    info: (c) => {
+        playTone(c, { freq: 740, dur: 0.14, type: "sine", vol: 0.16 });
+        playTone(c, { freq: 988, start: 0.12, dur: 0.22, type: "sine", vol: 0.16 });
+    }
+};
+
+const playSound = (name = "info") => {
+    if (appSettings.soundEnabled === false) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+        (SOUND_PRESETS[name] || SOUND_PRESETS.info)(ctx);
+    } catch (e) {}
+};
+
+// ==========================================================================
+// STOK PRODUK, BADGE "TERLARIS" & "HABIS"
+// ==========================================================================
+const LOW_STOCK_THRESHOLD = 5;   // tampil badge "Sisa N" jika stok <= angka ini
+const BESTSELLER_TOP_N = 3;      // maksimal produk yang diberi badge Terlaris
+const BESTSELLER_MIN_QTY = 5;    // minimal total terjual agar layak dapat badge Terlaris
+
+// Stok kosong/tidak diisi = tanpa batas (tidak dilacak)
+const hasTrackedStock = (p) => !!p && p.stock !== undefined && p.stock !== null && p.stock !== "" && !isNaN(Number(p.stock));
+const isSoldOut = (p) => hasTrackedStock(p) && Number(p.stock) <= 0;
+
+const pendingKey = (o) => String(o.uid || o.id);
+const trxKey = (t) => String(t.uid || t.id);
+const makeUid = () => "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// Cari ID produk di katalog dari sebuah item keranjang / item transaksi
+// (produk custom punya id seperti "donat_Cokelat_Ceres", jadi dicocokkan lewat customKey)
+const resolveProductIdFromItem = (item) => {
+    if (!item) return null;
+    if (item.productId !== undefined && item.productId !== null && item.productId !== "") {
+        return Number(item.productId);
+    }
+    const byId = menuItems.find(p => String(p.id) === String(item.id));
+    if (byId) return Number(byId.id);
+
+    const idStr = String(item.id ?? "");
+    const byCustom = menuItems.find(p => p.isCustom && p.customKey && idStr.startsWith(p.customKey + "_"));
+    if (byCustom) return Number(byCustom.id);
+
+    const nm = String(item.name || "");
+    const byName = menuItems.find(p => nm === p.name || nm.startsWith(p.name + " ("));
+    return byName ? Number(byName.id) : null;
+};
+
+const groupQtyByProduct = (items) => {
+    const map = {};
+    (items || []).forEach(i => {
+        const pid = resolveProductIdFromItem(i);
+        if (pid === null) return;
+        map[pid] = (map[pid] || 0) + (Number(i.qty) || 0);
+    });
+    return map;
+};
+
+const getCartQtyForProduct = (productId) => {
+    return cart.reduce((sum, i) => resolveProductIdFromItem(i) === Number(productId) ? sum + i.qty : sum, 0);
+};
+
+const canAddMoreOfProduct = (productId, addQty = 1) => {
+    const p = menuItems.find(m => Number(m.id) === Number(productId));
+    if (!p || !hasTrackedStock(p)) return true;
+    return getCartQtyForProduct(productId) + addQty <= Number(p.stock);
+};
+
+const notifyStockLimit = (productId) => {
+    const p = menuItems.find(m => Number(m.id) === Number(productId));
+    if (!p) return;
+    if (isSoldOut(p)) {
+        showWebToast(`${p.name} sedang habis.`, "Stok Habis", "error");
+    } else {
+        showWebToast(`Stok ${p.name} hanya tersisa ${p.stock}.`, "Stok Terbatas", "error");
+    }
+};
+
+const findStockShortage = (items) => {
+    return Object.entries(groupQtyByProduct(items)).map(([pid, need]) => {
+        const p = menuItems.find(m => Number(m.id) === Number(pid));
+        if (p && hasTrackedStock(p) && need > Number(p.stock)) {
+            return { name: p.name, need, have: Math.max(0, Number(p.stock)) };
+        }
+        return null;
+    }).filter(Boolean);
+};
+
+// Kurangi stok otomatis setelah transaksi sah (dipanggil saat pembayaran selesai)
+const deductStockForItems = (items) => {
+    let changed = false;
+    const soldOutNow = [];
+    Object.entries(groupQtyByProduct(items)).forEach(([pid, qty]) => {
+        const p = menuItems.find(m => Number(m.id) === Number(pid));
+        if (p && hasTrackedStock(p)) {
+            p.stock = Math.max(0, Number(p.stock) - qty);
+            changed = true;
+            if (p.stock === 0) soldOutNow.push(p.name);
+        }
+    });
+    if (changed) {
+        persistCatalog();
+        renderMenu();
+        renderAdminCatalogTable();
+        if (soldOutNow.length > 0) {
+            showWebToast(`Stok habis: ${soldOutNow.join(", ")}`, "Produk Habis", "error");
+        }
+    }
+    return changed;
+};
+
+// Hitung produk terlaris dari seluruh riwayat transaksi
+const computeBestSellerIds = () => {
+    const qtyMap = {};
+    transactions.forEach(trx => {
+        (trx.items || []).forEach(item => {
+            const pid = resolveProductIdFromItem(item);
+            if (pid === null) return;
+            qtyMap[pid] = (qtyMap[pid] || 0) + (Number(item.qty) || 1);
+        });
+    });
+    return new Set(
+        Object.entries(qtyMap)
+            .filter(([, qty]) => qty >= BESTSELLER_MIN_QTY)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, BESTSELLER_TOP_N)
+            .map(([pid]) => Number(pid))
+    );
+};
+
+// ==========================================================================
+// NOMOR ANTREAN BERURUT (1, 2, 3, ...) - ATOMIK DI FIREBASE + CADANGAN LOKAL
+// ==========================================================================
+const QUEUE_LOCAL_KEY = "sweet_memories_queue_counter";
+
+const updateQueueCounterLabel = () => {
+    const el = document.getElementById("queueCounterLabel");
+    if (el) el.innerHTML = `Nomor antrean berikutnya: <strong>${queueCounter + 1}</strong>`;
+};
+
+const setQueueCounterLocal = (n) => {
+    queueCounter = Number(n) || 0;
+    try { localStorage.setItem(QUEUE_LOCAL_KEY, String(queueCounter)); } catch (e) {}
+    updateQueueCounterLabel();
+};
+
+const getNextQueueNumber = () => new Promise((resolve) => {
+    let settled = false;
+    const finish = (n) => {
+        if (settled) return;
+        settled = true;
+        setQueueCounterLocal(n);
+        resolve(n);
+    };
+    const fallback = () => {
+        const local = Number(localStorage.getItem(QUEUE_LOCAL_KEY)) || 0;
+        finish(Math.max(local, queueCounter) + 1);
+    };
+
+    if (!db) { fallback(); return; }
+
+    const timer = setTimeout(fallback, 4000);
+    db.ref("sweet_memories/queueCounter").transaction(
+        (current) => (Number(current) || 0) + 1,
+        (error, committed, snapshot) => {
+            clearTimeout(timer);
+            if (error || !committed || !snapshot) { fallback(); return; }
+            finish(Number(snapshot.val()));
+        },
+        false
+    );
+});
+
+const resetQueueCounter = () => {
+    setQueueCounterLocal(0);
+    if (db) db.ref("sweet_memories/queueCounter").set(0);
+};
+
+// ==========================================================================
+// UI TAMBAHAN (DISUNTIKKAN LEWAT JS: STYLE BADGE, FIELD STOK, TAB SUARA & ANTREAN)
+// ==========================================================================
+const syncEnhancementControls = () => {
+    const snd = document.getElementById("cfgSoundEnabled");
+    const vol = document.getElementById("cfgSoundVolume");
+    const volLabel = document.getElementById("cfgSoundVolumeLabel");
+    if (snd) snd.checked = appSettings.soundEnabled !== false;
+    if (vol) vol.value = Number(appSettings.soundVolume ?? 70);
+    if (volLabel) volLabel.textContent = `${Number(appSettings.soundVolume ?? 70)}%`;
+    updateQueueCounterLabel();
+};
+
+const injectEnhancementUI = () => {
+    // 1) Style badge menu & kontrol baru
+    if (!document.getElementById("enhancementStyles")) {
+        const style = document.createElement("style");
+        style.id = "enhancementStyles";
+        style.textContent = `
+            .menu-badges { position: absolute; top: 16px; left: 16px; display: flex; flex-direction: column; gap: 5px; z-index: 2; pointer-events: none; }
+            .menu-badge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.3px; padding: 4px 9px; border-radius: 999px; color: #fff; box-shadow: 0 3px 8px rgba(0,0,0,0.25); }
+            .menu-badge.best { background: linear-gradient(135deg, #F59E0B, #EA580C); animation: badgePulse 2.2s ease-in-out infinite; }
+            .menu-badge.soldout { background: #C04A4A; }
+            .menu-badge.low { background: #FFF; color: #C04A4A; border: 1px solid #C04A4A; box-shadow: none; }
+            .menu-stock-chip { position: absolute; top: 16px; right: 16px; z-index: 2; pointer-events: none; font-size: 0.64rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,0.92); color: #4A2E2B; border: 1px solid #E6D9CE; }
+            .menu-card.sold-out { cursor: not-allowed; }
+            .menu-card.sold-out::after { display: none; }
+            .menu-card.sold-out:hover { transform: translateZ(0); border-color: var(--border-color); }
+            .menu-card.sold-out .menu-img { filter: grayscale(1); }
+            .menu-card.sold-out .menu-info { opacity: 0.55; }
+            .menu-soldout-veil { position: absolute; top: 10px; left: 10px; right: 10px; height: 112px; border-radius: 10px; background: rgba(30, 20, 18, 0.5); pointer-events: none; z-index: 1; }
+            @keyframes badgePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+            .sound-test-row { display: flex; flex-wrap: wrap; gap: 8px; }
+            .sound-test-row .btn-secondary { width: auto; padding: 8px 12px; font-size: 0.78rem; }
+            #cfgSoundVolume { width: 100%; accent-color: var(--accent-light); }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // 2) Field stok di editor produk
+    const priceInput = document.getElementById("editProductPrice");
+    if (priceInput && !document.getElementById("editProductStock")) {
+        const priceGroup = priceInput.closest(".form-group");
+        if (priceGroup) {
+            const stockGroup = document.createElement("div");
+            stockGroup.className = "form-group";
+            stockGroup.innerHTML = `
+                <label>Stok Tersedia <small style="font-weight:400; opacity:0.75;">(kosongkan = tanpa batas)</small></label>
+                <input type="number" id="editProductStock" class="input-meta" min="0" step="1" placeholder="Contoh: 24">
+            `;
+            priceGroup.insertAdjacentElement("afterend", stockGroup);
+        }
+    }
+
+    // 3) Tab pengaturan baru: Suara & Antrean
+    const tabData = document.querySelector('.setting-tab[data-tab="tab-data"]');
+    const panelData = document.getElementById("tab-data");
+    if (tabData && panelData && !document.getElementById("tab-suara")) {
+        const tabBtn = document.createElement("button");
+        tabBtn.className = "setting-tab";
+        tabBtn.dataset.tab = "tab-suara";
+        tabBtn.innerHTML = `<i class="fa-solid fa-volume-high"></i> Suara & Antrean`;
+        tabData.insertAdjacentElement("beforebegin", tabBtn);
+
+        const panel = document.createElement("div");
+        panel.className = "setting-panel";
+        panel.id = "tab-suara";
+        panel.innerHTML = `
+            <h3>Nomor Antrean</h3>
+            <div class="form-grid">
+                <div class="form-group full-width">
+                    <div class="switch-group">
+                        <span id="queueCounterLabel">Nomor antrean berikutnya: <strong>1</strong></span>
+                        <button type="button" class="btn-danger-outline" id="btnResetQueue" style="width:auto; padding:8px 14px;">
+                            <i class="fa-solid fa-rotate-left"></i> Reset ke 1
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <h3 style="margin-top: 24px;">Efek Suara</h3>
+            <div class="form-grid">
+                <div class="form-group full-width">
+                    <div class="switch-group">
+                        <span>Aktifkan Efek Suara</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="cfgSoundEnabled" checked>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group full-width">
+                    <label>Volume: <strong id="cfgSoundVolumeLabel">70%</strong></label>
+                    <input type="range" id="cfgSoundVolume" min="0" max="100" step="5" value="70">
+                </div>
+                <div class="form-group full-width">
+                    <label>Coba Suara</label>
+                    <div class="sound-test-row">
+                        <button type="button" class="btn-secondary" data-sound-test="add"><i class="fa-solid fa-cart-plus"></i> Tambah</button>
+                        <button type="button" class="btn-secondary" data-sound-test="cash"><i class="fa-solid fa-cash-register"></i> Ka-ching</button>
+                        <button type="button" class="btn-secondary" data-sound-test="order"><i class="fa-solid fa-bell"></i> Pesanan Baru</button>
+                        <button type="button" class="btn-secondary" data-sound-test="success"><i class="fa-solid fa-circle-check"></i> Sukses</button>
+                        <button type="button" class="btn-secondary" data-sound-test="error"><i class="fa-solid fa-triangle-exclamation"></i> Error</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        panelData.insertAdjacentElement("beforebegin", panel);
+
+        const sndEl = panel.querySelector("#cfgSoundEnabled");
+        const volEl = panel.querySelector("#cfgSoundVolume");
+        const volLabel = panel.querySelector("#cfgSoundVolumeLabel");
+
+        sndEl.addEventListener("change", () => { appSettings.soundEnabled = sndEl.checked; });
+        volEl.addEventListener("input", () => {
+            appSettings.soundVolume = Number(volEl.value);
+            volLabel.textContent = `${volEl.value}%`;
+        });
+        panel.querySelectorAll("[data-sound-test]").forEach(btn => {
+            btn.addEventListener("click", () => playSound(btn.dataset.soundTest));
+        });
+
+        panel.querySelector("#btnResetQueue").addEventListener("click", () => {
+            if (!isAdmin) return;
+            const pendingNote = pendingOrders.length > 0
+                ? ` Masih ada ${pendingOrders.length} pesanan pending dengan nomor lama.`
+                : "";
+            showWebConfirm(
+                `Reset nomor antrean? Pesanan berikutnya akan kembali dimulai dari nomor 1.${pendingNote}`,
+                "Reset Nomor Antrean",
+                () => {
+                    resetQueueCounter();
+                    showWebAlert("Nomor antrean berhasil di-reset. Pesanan berikutnya mulai dari nomor 1.", "Antrean Di-reset", "success");
+                }
+            );
+        });
+    }
+
+    // 4) Tombol Export PDF di samping tombol Export Excel
+    const btnExcelEl = document.getElementById("btnExportExcel");
+    if (btnExcelEl && !document.getElementById("btnExportPdf")) {
+        const wrap = document.createElement("div");
+        wrap.style.cssText = "display:flex; gap:8px; flex-wrap:wrap; align-items:center;";
+        btnExcelEl.insertAdjacentElement("beforebegin", wrap);
+        wrap.appendChild(btnExcelEl);
+
+        const btnPdf = document.createElement("button");
+        btnPdf.className = "btn-excel";
+        btnPdf.id = "btnExportPdf";
+        btnPdf.style.background = "#B23A3A";
+        btnPdf.innerHTML = `<i class="fa-solid fa-file-pdf"></i> Export Laporan PDF`;
+        wrap.appendChild(btnPdf);
+    }
+
+    // 5) Panel "Tambah / Atur Stok Cepat" di tab Kelola Produk
+    const catalogBody = document.getElementById("adminCatalogTableBody");
+    if (catalogBody && !document.getElementById("stockManagerBody")) {
+        const catalogCard = catalogBody.closest(".table-card");
+        if (catalogCard) {
+            const box = document.createElement("div");
+            box.innerHTML = `
+                <h3 style="margin: 22px 0 6px; border: none; padding: 0;">Tambah & Atur Stok Cepat</h3>
+                <p style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 12px;">
+                    Stok berkurang otomatis setiap ada penjualan. Isi jumlah lalu pilih <strong>Tambah</strong> untuk restok,
+                    atau <strong>Set</strong> untuk mengganti total stok (misalnya setelah hitung ulang di bazar).
+                </p>
+                <div class="table-card" style="margin-top: 0; padding: 10px;">
+                    <table class="data-table" style="margin-top: 0;">
+                        <thead>
+                            <tr>
+                                <th>Produk</th>
+                                <th>Stok Saat Ini</th>
+                                <th>Jumlah</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stockManagerBody"></tbody>
+                    </table>
+                </div>
+            `;
+            catalogCard.insertAdjacentElement("afterend", box);
+            renderStockManager();
+        }
+    }
+
+    // 6) Buka kunci audio browser pada interaksi pertama (kebijakan autoplay)
+    document.addEventListener("pointerdown", () => getAudioContext(), { once: true });
+};
 
 // ==========================================================================
 // CONVERTER QRIS STATIS KE QRIS DINAMIS (NOMINAL OTOMATIS + CRC16)
@@ -432,6 +924,8 @@ const showWebAlert = (message, title = "Informasi", type = "info") => {
 
     modal.classList.add("active");
     btnOk.onclick = () => modal.classList.remove("active");
+    if (type === "success") playSound("success");
+    else if (type === "error") playSound("error");
 };
 
 const showWebConfirm = (message, title = "Konfirmasi", onConfirm) => {
@@ -462,7 +956,7 @@ const showWebConfirm = (message, title = "Konfirmasi", onConfirm) => {
 // ==========================================================================
 // NOTIFIKASI BANNER & SUARA DI DALAM WEBSITE
 // ==========================================================================
-const showWebToast = (message, title = "Notifikasi", type = "success") => {
+const showWebToast = (message, title = "Notifikasi", type = "success", sound = null) => {
     let container = document.getElementById("webToastContainer");
     if (!container) {
         container = document.createElement("div");
@@ -485,20 +979,7 @@ const showWebToast = (message, title = "Notifikasi", type = "success") => {
     `;
     container.appendChild(toast);
 
-    try {
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(1174.66, audioCtx.currentTime + 0.12);
-        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.25);
-    } catch (e) {}
+    playSound(sound || (type === "error" ? "error" : (type === "success" ? "success" : "order")));
 
     setTimeout(() => {
         toast.style.opacity = "0";
@@ -591,6 +1072,7 @@ const renderAdminCatalogTable = () => {
     const tbody = document.getElementById("adminCatalogTableBody");
     if (!tbody) return;
     tbody.innerHTML = "";
+    renderStockManager();
 
     if (menuItems.length === 0) {
         tbody.innerHTML = `<tr><td colspan="5" class="text-center">Belum ada produk di katalog.</td></tr>`;
@@ -601,6 +1083,9 @@ const renderAdminCatalogTable = () => {
 
     menuItems.forEach(item => {
         const tr = document.createElement("tr");
+        const stockInfoHTML = hasTrackedStock(item)
+            ? `<div style="font-size:0.7rem; font-weight:600; color:${isSoldOut(item) ? "var(--danger-color)" : "var(--text-secondary)"};">${isSoldOut(item) ? "Stok habis" : "Stok: " + item.stock}</div>`
+            : `<div style="font-size:0.7rem; color:var(--text-secondary);">Stok: tanpa batas</div>`;
         const badgeType = item.isCustom
             ? `<span class="pending-badge-type" style="background: rgba(74, 124, 89, 0.15); color: var(--success-color);">Custom Varian</span>`
             : `<span class="pending-badge-type">Reguler</span>`;
@@ -609,7 +1094,7 @@ const renderAdminCatalogTable = () => {
             <td>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <img src="${item.img}" alt="${item.name}" style="width:32px; height:32px; border-radius:6px; object-fit:cover;" onerror="this.src='pict/logo/LOGO.png'">
-                    <strong>${item.name}</strong>
+                    <div><strong>${item.name}</strong>${stockInfoHTML}</div>
                 </div>
             </td>
             <td>${catLabels[item.category] || item.category}</td>
@@ -668,6 +1153,7 @@ window.openProductEditorModal = (productId = null) => {
     if (!modal) return;
     varContainer.innerHTML = "";
     if (imgFileInput) imgFileInput.value = "";
+    const stockEl = document.getElementById("editProductStock");
 
     if (productId !== null) {
         const product = menuItems.find(p => Number(p.id) === Number(productId));
@@ -678,6 +1164,7 @@ window.openProductEditorModal = (productId = null) => {
         nameEl.value = product.name;
         catEl.value = product.category || "makanan";
         priceEl.value = product.price || 0;
+        if (stockEl) stockEl.value = hasTrackedStock(product) ? product.stock : "";
         typeEl.value = product.isCustom ? "custom" : "regular";
         imgEl.value = product.img || "pict/logo/LOGO.png";
         if (imgPreview) imgPreview.src = product.img || "pict/logo/LOGO.png";
@@ -706,6 +1193,7 @@ window.openProductEditorModal = (productId = null) => {
         nameEl.value = "";
         catEl.value = "makanan";
         priceEl.value = "";
+        if (stockEl) stockEl.value = "";
         typeEl.value = "regular";
         imgEl.value = "pict/logo/LOGO.png";
         if (imgPreview) imgPreview.src = "pict/logo/LOGO.png";
@@ -739,7 +1227,7 @@ window.deleteCatalogProduct = (productId) => {
 // GENERATE GAMBAR BUKTI STATUS PENDING (PNG) UNTUK PEMBELI
 // ==========================================================================
 window.downloadPendingStatusImage = (pendingId, format = "png") => {
-    const order = pendingOrders.find(p => p.id === pendingId);
+    const order = pendingOrders.find(p => pendingKey(p) === pendingId);
     if (!order) {
         showWebAlert("Data pesanan pending tidak ditemukan.", "Gagal Mengunduh", "error");
         return;
@@ -873,7 +1361,7 @@ window.downloadPendingStatusImage = (pendingId, format = "png") => {
 };
 
 window.confirmPendingViaWhatsApp = (pendingId) => {
-    const order = pendingOrders.find(p => p.id === pendingId);
+    const order = pendingOrders.find(p => pendingKey(p) === pendingId);
     if (!order) return;
 
     let rawPhone = String(appSettings.phone || "085319558384").replace(/[^\d]/g, "");
@@ -1009,6 +1497,11 @@ const persistPending = () => {
 const initRealtimeCloudSync = () => {
     if (!db) return;
 
+    db.ref("sweet_memories/queueCounter").on("value", (snap) => {
+        if (!snap.exists()) return;
+        setQueueCounterLocal(Number(snap.val()) || 0);
+    }, () => {});
+
     db.ref(".info/connected").on("value", (snap) => {
         const statusEl = document.getElementById("syncStatusText");
         if (!statusEl) return;
@@ -1095,6 +1588,8 @@ const applySettingsToForm = () => {
 
     const taxLabel = document.getElementById("taxLabel");
     if (taxLabel) taxLabel.textContent = `Pajak (${appSettings.taxRate}%)`;
+
+    syncEnhancementControls();
 };
 
 const loadSettings = () => {
@@ -1131,6 +1626,7 @@ const loadSettings = () => {
 };
 
 const syncAllViews = () => {
+    renderMenu();
     updateHistoryTable();
     updateReportSummary();
     updatePendingUI();
@@ -1169,6 +1665,8 @@ const renderMenu = () => {
         return;
     }
 
+    const bestSellerIds = computeBestSellerIds();
+
     filteredMenu.forEach(item => {
         const config = item.isCustom ? customProductVariants[item.customKey] : null;
         const isFixedPriceCustom = config && config.singleSelectOnly;
@@ -1176,9 +1674,25 @@ const renderMenu = () => {
             ? `Mulai ${formatRupiah(item.price)}`
             : formatRupiah(item.price);
 
+        const tracked = hasTrackedStock(item);
+        const stockNum = tracked ? Number(item.stock) : null;
+        const soldOut = isSoldOut(item);
+        const isBest = !soldOut && bestSellerIds.has(Number(item.id));
+        const isLow = tracked && !soldOut && stockNum <= LOW_STOCK_THRESHOLD;
+
+        const badges = [];
+        if (soldOut) badges.push(`<span class="menu-badge soldout"><i class="fa-solid fa-ban"></i> Habis</span>`);
+        if (isBest) badges.push(`<span class="menu-badge best"><i class="fa-solid fa-fire"></i> Terlaris</span>`);
+        if (isLow) badges.push(`<span class="menu-badge low">Sisa ${stockNum}</span>`);
+        const badgesHTML = badges.length ? `<div class="menu-badges">${badges.join("")}</div>` : "";
+        const stockChipHTML = (tracked && !soldOut && !isLow && isAdmin) ? `<span class="menu-stock-chip">Stok ${stockNum}</span>` : "";
+        const veilHTML = soldOut ? `<div class="menu-soldout-veil"></div>` : "";
+
         const card = document.createElement("div");
-        card.className = "menu-card";
+        card.className = "menu-card" + (soldOut ? " sold-out" : "");
+        if (soldOut) card.setAttribute("aria-disabled", "true");
         card.innerHTML = `
+            ${badgesHTML}${stockChipHTML}${veilHTML}
             <img src="${item.img}" alt="${item.name}" class="menu-img" loading="lazy" onerror="this.onerror=null; this.src='pict/logo/LOGO.png';">
             <div class="menu-info">
                 <h4>${item.name} ${item.isCustom ? '<small style="color:var(--accent-light);">(Custom)</small>' : ''}</h4>
@@ -1191,6 +1705,10 @@ const renderMenu = () => {
 };
 
 const handleProductClick = (product) => {
+    if (isSoldOut(product)) {
+        notifyStockLimit(product.id);
+        return;
+    }
     if (product.isCustom) {
         selectedCustomProduct = product;
         const config = customProductVariants[product.customKey];
@@ -1261,20 +1779,35 @@ const populateCustomVariantPrices = () => {
 // KERANJANG & PERHITUNGAN
 // ==========================================================================
 const addToCart = (product) => {
+    const productId = resolveProductIdFromItem(product);
+    if (productId !== null && !canAddMoreOfProduct(productId, 1)) {
+        notifyStockLimit(productId);
+        return;
+    }
+
     const existingIndex = cart.findIndex(item => String(item.id) === String(product.id) || item.name === product.name);
     if (existingIndex > -1) {
         cart[existingIndex].qty += 1;
     } else {
-        cart.push({ ...product, qty: 1 });
+        cart.push({ ...product, qty: 1, ...(productId !== null ? { productId } : {}) });
     }
+    playSound("add");
     updateCartUI();
 };
 
 window.updateQty = (id, delta) => {
     const index = cart.findIndex(item => String(item.id) === String(id));
     if (index > -1) {
+        if (delta > 0) {
+            const pid = resolveProductIdFromItem(cart[index]);
+            if (pid !== null && !canAddMoreOfProduct(pid, delta)) {
+                notifyStockLimit(pid);
+                return;
+            }
+        }
         cart[index].qty += delta;
         if (cart[index].qty <= 0) cart.splice(index, 1);
+        playSound(delta > 0 ? "add" : "remove");
     }
     updateCartUI();
 };
@@ -1295,6 +1828,7 @@ const updateCartUI = () => {
     cartItemsContainer.innerHTML = "";
 
     if (cart.length === 0) {
+        cartQueueNo = null;
         cartItemsContainer.innerHTML = `
             <div class="cart-empty">
                 <i class="fa-solid fa-basket-shopping"></i>
@@ -1390,20 +1924,20 @@ const updatePendingUI = () => {
         const actionSectionHTML = isAdmin
             ? `
                 <div class="pending-btn-group">
-                    <button type="button" class="btn-resume-pending" onclick="resumePendingOrder('${order.id}')">
+                    <button type="button" class="btn-resume-pending" onclick="resumePendingOrder('${pendingKey(order)}')">
                         <i class="fa-solid fa-cart-arrow-down"></i> Lanjutkan ke Kasir
                     </button>
-                    <button type="button" class="btn-delete-trx" onclick="deletePendingOrder('${order.id}')">
+                    <button type="button" class="btn-delete-trx" onclick="deletePendingOrder('${pendingKey(order)}')">
                         <i class="fa-solid fa-trash-can"></i>
                     </button>
                 </div>
             `
             : `
                 <div class="guest-pending-actions">
-                    <button type="button" class="btn-wa-confirm" onclick="confirmPendingViaWhatsApp('${order.id}')">
+                    <button type="button" class="btn-wa-confirm" onclick="confirmPendingViaWhatsApp('${pendingKey(order)}')">
                         <i class="fa-brands fa-whatsapp"></i> Konfirmasi ke Admin via WhatsApp
                     </button>
-                    <button type="button" class="btn-download-status" style="width: 100%;" onclick="downloadPendingStatusImage('${order.id}', 'png')">
+                    <button type="button" class="btn-download-status" style="width: 100%;" onclick="downloadPendingStatusImage('${pendingKey(order)}', 'png')">
                         <i class="fa-solid fa-image"></i> Simpan Bukti PNG
                     </button>
                 </div>
@@ -1416,7 +1950,7 @@ const updatePendingUI = () => {
                 <div class="pending-card-header">
                     <div>
                         <h4>${order.customer}</h4>
-                        <small style="color: var(--text-secondary);"><i class="fa-regular fa-clock"></i> ${order.time} • ${order.id}</small>
+                        <small style="color: var(--text-secondary);"><i class="fa-regular fa-clock"></i> ${order.time} • ${/^\d+$/.test(String(order.id)) ? "Antrean #" + order.id : order.id}</small>
                     </div>
                     <span class="pending-badge-type">${order.type}</span>
                 </div>
@@ -1438,17 +1972,18 @@ const updatePendingUI = () => {
 
 window.resumePendingOrder = (pendingId) => {
     if (!isAdmin) return;
-    const target = pendingOrders.find(p => p.id === pendingId);
+    const target = pendingOrders.find(p => pendingKey(p) === pendingId);
     if (!target) return;
 
     const proceedResume = () => {
         cart = (target.items || []).map(item => ({ ...item }));
+        cartQueueNo = Number(target.queueNo) || null;
         const custInput = document.getElementById("customerName");
         if (custInput) custInput.value = (target.customer.startsWith("Antrean #") || target.customer.startsWith("Tamu #")) ? "" : target.customer;
         currentOrderType = target.type;
 
         document.querySelectorAll(".type-btn").forEach(btn => btn.classList.toggle("active", btn.dataset.type === currentOrderType));
-        pendingOrders = pendingOrders.filter(p => p.id !== pendingId);
+        pendingOrders = pendingOrders.filter(p => pendingKey(p) !== pendingId);
         persistPending();
         updateCartUI();
         updatePendingUI();
@@ -1465,7 +2000,7 @@ window.resumePendingOrder = (pendingId) => {
 window.deletePendingOrder = (pendingId) => {
     if (!isAdmin) return;
     showWebConfirm("Hapus pesanan pending ini dari antrean?", "Hapus Antrean", () => {
-        pendingOrders = pendingOrders.filter(p => p.id !== pendingId);
+        pendingOrders = pendingOrders.filter(p => pendingKey(p) !== pendingId);
         persistPending();
         updatePendingUI();
     });
@@ -1492,8 +2027,8 @@ const updateHistoryTable = () => {
             <td>${formatRupiah(trx.total)}</td>
             <td>
                 <div class="btn-action-group">
-                    <button class="btn-print-trx" onclick="viewReceiptFromHistory('${trx.id}')"><i class="fa-solid fa-print"></i> Cetak</button>
-                    <button class="btn-delete-trx" onclick="deleteTransaction('${trx.id}')"><i class="fa-solid fa-trash-can"></i></button>
+                    <button class="btn-print-trx" onclick="viewReceiptFromHistory('${trxKey(trx)}')"><i class="fa-solid fa-print"></i> Cetak</button>
+                    <button class="btn-delete-trx" onclick="deleteTransaction('${trxKey(trx)}')"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
             </td>
         `;
@@ -1504,15 +2039,15 @@ const updateHistoryTable = () => {
 
 window.deleteTransaction = (trxId) => {
     if (!isAdmin) return;
-    showWebConfirm(`Apakah Anda yakin ingin menghapus transaksi ${trxId}?`, "Hapus Transaksi", () => {
-        transactions = transactions.filter(t => t.id !== trxId);
+    showWebConfirm(`Apakah Anda yakin ingin menghapus transaksi ${(transactions.find(t => trxKey(t) === trxId) || {}).id || trxId}?`, "Hapus Transaksi", () => {
+        transactions = transactions.filter(t => trxKey(t) !== trxId);
         persistTransactions();
         syncAllViews();
     });
 };
 
 window.viewReceiptFromHistory = (trxId) => {
-    const target = transactions.find(t => t.id === trxId);
+    const target = transactions.find(t => trxKey(t) === trxId);
     if (target) showReceiptModal(target);
 };
 
@@ -1679,7 +2214,7 @@ const startQrisSession = (amount) => {
             if (data && data.sessionId === currentQrisSessionId) {
                 if (data.status === "PAID" && !isQrisPaid) {
                     updateQrisPaymentUI(true);
-                    showWebToast("Pembayaran QRIS berhasil diterima! Mencetak struk...", "Pembayaran Berhasil", "success");
+                    showWebToast("Pembayaran QRIS berhasil diterima! Mencetak struk...", "Pembayaran Berhasil", "success", "cash");
                     setTimeout(() => {
                         const btnPay = document.getElementById("btnConfirmPay");
                         if (btnPay && !btnPay.disabled) btnPay.click();
@@ -1707,7 +2242,7 @@ const startQrisSession = (amount) => {
                     paidAt: Date.now(),
                     source: "AUTO_NOTIF"
                 });
-                showWebToast("Pembayaran QRIS berhasil diterima! Mencetak struk...", "Pembayaran Berhasil", "success");
+                showWebToast("Pembayaran QRIS berhasil diterima! Mencetak struk...", "Pembayaran Berhasil", "success", "cash");
                 setTimeout(() => {
                     const btnPay = document.getElementById("btnConfirmPay");
                     if (btnPay && !btnPay.disabled) btnPay.click();
@@ -1739,6 +2274,433 @@ const switchToPage = (targetPage) => {
     document.querySelectorAll(".page-content").forEach(p => p.classList.toggle("active", p.id === targetPage));
     if (["history-page", "report-page", "pending-page"].includes(targetPage)) syncAllViews();
     if (window.innerWidth <= 768) closeMobileDrawers();
+};
+
+// ==========================================================================
+// MANAJER STOK CEPAT (PENGATURAN > KELOLA PRODUK)
+// ==========================================================================
+const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const renderStockManager = () => {
+    const tbody = document.getElementById("stockManagerBody");
+    if (!tbody) return;
+
+    if (menuItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="text-center">Belum ada produk di katalog.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = menuItems.map(item => {
+        const soldOut = isSoldOut(item);
+        const stockLabel = !hasTrackedStock(item)
+            ? `<span style="color:var(--text-secondary);">Tanpa batas</span>`
+            : (soldOut
+                ? `<strong style="color:var(--danger-color);">Habis (0)</strong>`
+                : `<strong>${Number(item.stock)}</strong>`);
+        return `
+            <tr>
+                <td>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <img src="${item.img}" alt="${escapeHtml(item.name)}" style="width:28px; height:28px; border-radius:6px; object-fit:cover;" onerror="this.src='pict/logo/LOGO.png'">
+                        <strong>${escapeHtml(item.name)}</strong>
+                    </div>
+                </td>
+                <td>${stockLabel}</td>
+                <td><input type="number" id="stockQty_${item.id}" class="input-meta" min="0" step="1" value="10" style="width:84px; padding:6px 8px; font-size:0.78rem;"></td>
+                <td>
+                    <div class="btn-action-group">
+                        <button type="button" class="btn-print-trx" onclick="adjustProductStock(${item.id}, 'add')"><i class="fa-solid fa-plus"></i> Tambah</button>
+                        <button type="button" class="btn-print-trx" onclick="adjustProductStock(${item.id}, 'set')"><i class="fa-solid fa-pen"></i> Set</button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join("");
+};
+
+window.adjustProductStock = (productId, mode) => {
+    if (!isAdmin) return;
+    const product = menuItems.find(p => Number(p.id) === Number(productId));
+    const input = document.getElementById(`stockQty_${productId}`);
+    if (!product || !input) return;
+
+    const qty = parseInt(input.value, 10);
+    if (isNaN(qty) || qty < 0 || (mode === "add" && qty === 0)) {
+        showWebAlert("Masukkan jumlah stok yang valid (angka bulat positif).", "Jumlah Tidak Valid", "error");
+        return;
+    }
+
+    const before = hasTrackedStock(product) ? Number(product.stock) : 0;
+    product.stock = mode === "add" ? before + qty : qty;
+
+    persistCatalog();
+    renderMenu();
+    renderAdminCatalogTable();
+    showWebToast(`Stok ${product.name} sekarang ${product.stock}.`, "Stok Diperbarui", "success");
+};
+
+// ==========================================================================
+// EXPORT LAPORAN: EXCEL (.xls RAPI) & PDF (jsPDF + AutoTable)
+// ==========================================================================
+const prepareReportRows = () => {
+    const rp = (num) => "Rp " + (Number(num) || 0).toLocaleString("id-ID");
+    const totals = { qty: 0, subtotal: 0, tax: 0, total: 0 };
+    const byMethod = {};
+
+    const rows = transactions.map((t, index) => {
+        const itemsList = Array.isArray(t.items) ? t.items : [];
+        const items = itemsList.map(i => `${i.name} (${i.qty}x @ ${rp(i.price)})`);
+        const qty = itemsList.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
+        const subtotal = Number(t.subtotal ?? t.total) || 0;
+        const tax = Number(t.tax ?? 0) || 0;
+        const total = Number(t.total) || 0;
+
+        totals.qty += qty;
+        totals.subtotal += subtotal;
+        totals.tax += tax;
+        totals.total += total;
+
+        const method = t.method || "-";
+        if (!byMethod[method]) byMethod[method] = { count: 0, total: 0 };
+        byMethod[method].count += 1;
+        byMethod[method].total += total;
+
+        return {
+            no: index + 1,
+            id: t.id,
+            dateTime: `${t.date} ${t.time}`,
+            customer: t.customer || "-",
+            type: t.type || "-",
+            items,
+            qty,
+            method,
+            subtotal,
+            tax,
+            total,
+            paid: Number(t.paid ?? t.total) || 0,
+            change: Number(t.change ?? 0) || 0
+        };
+    });
+
+    return { rows, totals, byMethod, rp };
+};
+
+const exportReportExcel = () => {
+    if (transactions.length === 0) {
+        showWebAlert("Belum ada data transaksi untuk di-export!", "Data Kosong", "info");
+        return;
+    }
+
+    const { rows, totals, byMethod } = prepareReportRows();
+    const printDate = new Date().toLocaleString("id-ID", { dateStyle: "full", timeStyle: "short" });
+
+    // Format angka asli Excel (bisa dijumlah/difilter), bukan teks
+    const RP = `mso-number-format:"\\0022Rp \\0022\\#\\,\\#\\#0";`;
+    const QTY = `mso-number-format:"0\\0022 pcs\\0022";`;
+    const TXT = `mso-number-format:"\\@";`;
+
+    const bodyHTML = rows.map((r, i) => {
+        const bg = i % 2 === 1 ? "#FBF6EE" : "#FFFFFF";
+        const cell = (cls, val, extra = "") => `<td class="${cls}" style='background:${bg}; ${extra}'>${val}</td>`;
+        const detail = r.items.length > 0
+            ? r.items.map(x => "• " + escapeHtml(x)).join(`<br style="mso-data-placement:same-cell;">`)
+            : "-";
+        return `
+            <tr>
+                ${cell("c", r.no)}
+                ${cell("c b", escapeHtml(r.id), TXT)}
+                ${cell("c", escapeHtml(r.dateTime), TXT)}
+                ${cell("l", escapeHtml(r.customer))}
+                ${cell("c", escapeHtml(r.type))}
+                ${cell("l", detail, "white-space:normal;")}
+                ${cell("c b", r.qty, QTY)}
+                ${cell("c", escapeHtml(r.method))}
+                ${cell("n", r.subtotal, RP)}
+                ${cell("n", r.tax, RP)}
+                ${cell("n b", r.total, RP)}
+                ${cell("n", r.paid, RP)}
+                ${cell("n", r.change, RP)}
+            </tr>
+        `;
+    }).join("");
+
+    const summaryHTML = Object.entries(byMethod).map(([method, d]) => `
+        <tr>
+            <td class="sumlabel" colspan="4">${escapeHtml(method)}</td>
+            <td class="sumval c" colspan="2">${d.count} transaksi</td>
+            <td class="sumval n b" colspan="2" style='${RP}'>${d.total}</td>
+        </tr>
+    `).join("");
+
+    const colWidths = [42, 95, 135, 150, 120, 310, 75, 85, 110, 90, 120, 120, 105];
+
+    const excelTemplate = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:x="urn:schemas-microsoft-com:office:excel"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+            <meta charset="UTF-8">
+            <!--[if gte mso 9]>
+            <xml>
+                <x:ExcelWorkbook>
+                    <x:ExcelWorksheets>
+                        <x:ExcelWorksheet>
+                            <x:Name>Laporan Penjualan</x:Name>
+                            <x:WorksheetOptions>
+                                <x:FreezePanes/>
+                                <x:FrozenNoSplit/>
+                                <x:SplitHorizontal>4</x:SplitHorizontal>
+                                <x:TopRowBottomPane>4</x:TopRowBottomPane>
+                                <x:ActivePane>2</x:ActivePane>
+                                <x:Panes>
+                                    <x:Pane><x:Number>3</x:Number></x:Pane>
+                                    <x:Pane><x:Number>2</x:Number></x:Pane>
+                                </x:Panes>
+                                <x:Zoom>90</x:Zoom>
+                                <x:FitToPage/>
+                                <x:Print>
+                                    <x:FitWidth>1</x:FitWidth>
+                                    <x:FitHeight>0</x:FitHeight>
+                                    <x:ValidPrinterInfo/>
+                                </x:Print>
+                            </x:WorksheetOptions>
+                            <x:PageSetup>
+                                <x:Layout x:Orientation="Landscape"/>
+                            </x:PageSetup>
+                        </x:ExcelWorksheet>
+                    </x:ExcelWorksheets>
+                </x:ExcelWorkbook>
+            </xml>
+            <![endif]-->
+            <style>
+                body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; }
+                table { border-collapse: collapse; }
+                td, th { vertical-align: middle; }
+                .banner { background: #4A2E2B; color: #FFF3E0; font-size: 18pt; font-weight: bold; height: 38px; padding: 6px 14px; border: none; }
+                .sub { background: #F4EAE1; color: #5A4440; font-size: 10pt; padding: 5px 14px; border: none; }
+                th { background: #FFD54F; color: #2B1A17; font-weight: bold; border: 1px solid #8C6D1F; padding: 8px 10px; text-align: center; height: 32px; font-size: 11pt; }
+                td { border: 1px solid #D9CFC4; padding: 6px 10px; color: #2B1A17; }
+                .c { text-align: center; }
+                .l { text-align: left; }
+                .n { text-align: right; }
+                .b { font-weight: bold; }
+                .total td { background: #4A2E2B; color: #FFF3E0; font-weight: bold; border: 1px solid #2B1A17; padding: 8px 10px; height: 32px; }
+                .sumhead { background: #FFF3CD; color: #2B1A17; font-weight: bold; border: 1px solid #8C6D1F; padding: 6px 10px; }
+                .sumlabel { background: #FFFDF7; font-weight: bold; }
+                .sumval { background: #FFFFFF; }
+            </style>
+        </head>
+        <body>
+            <table>
+                <colgroup>${colWidths.map(w => `<col width="${w}">`).join("")}</colgroup>
+                <tr><td class="banner" colspan="13">LAPORAN PENJUALAN - ${escapeHtml(appSettings.storeName.toUpperCase())}</td></tr>
+                <tr><td class="sub" colspan="13">${escapeHtml(appSettings.address)} | Telp: ${escapeHtml(appSettings.phone)}</td></tr>
+                <tr><td class="sub" colspan="13">Dicetak pada: ${printDate} WIB &nbsp;•&nbsp; Total ${rows.length} transaksi</td></tr>
+                <tr>
+                    <th>No</th>
+                    <th>ID Transaksi</th>
+                    <th>Tanggal &amp; Waktu</th>
+                    <th>Nama Pelanggan</th>
+                    <th>Tipe Pelanggan</th>
+                    <th>Detail Pesanan (Menu &amp; Jumlah)</th>
+                    <th>Total Qty</th>
+                    <th>Metode</th>
+                    <th>Subtotal</th>
+                    <th>Pajak</th>
+                    <th>Total Bayar</th>
+                    <th>Uang Diterima</th>
+                    <th>Kembalian</th>
+                </tr>
+                ${bodyHTML}
+                <tr class="total">
+                    <td colspan="6" class="n">GRAND TOTAL (${rows.length} Transaksi)</td>
+                    <td class="c" style='${QTY}'>${totals.qty}</td>
+                    <td></td>
+                    <td class="n" style='${RP}'>${totals.subtotal}</td>
+                    <td class="n" style='${RP}'>${totals.tax}</td>
+                    <td class="n" style='${RP}'>${totals.total}</td>
+                    <td></td>
+                    <td></td>
+                </tr>
+                <tr><td colspan="13" style="border:none; height:14px;"></td></tr>
+                <tr>
+                    <td class="sumhead" colspan="4">RINGKASAN METODE PEMBAYARAN</td>
+                    <td class="sumhead c" colspan="2">Jumlah</td>
+                    <td class="sumhead c" colspan="2">Total</td>
+                </tr>
+                ${summaryHTML}
+            </table>
+        </body>
+        </html>
+    `;
+
+    const blob = new Blob(["\uFEFF" + excelTemplate], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Laporan_SweetMemories_${new Date().toISOString().slice(0, 10)}.xls`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+};
+
+const loadExternalScript = (src) => new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${src}"]`);
+    if (existing && existing.dataset.loaded === "1") { resolve(); return; }
+    const s = existing || document.createElement("script");
+    s.src = src;
+    s.async = true;
+    s.addEventListener("load", () => { s.dataset.loaded = "1"; resolve(); });
+    s.addEventListener("error", () => reject(new Error("Gagal memuat library PDF. Pastikan perangkat terhubung internet.")));
+    if (!existing) document.head.appendChild(s);
+});
+
+const ensurePdfLibraries = async () => {
+    if (!(window.jspdf && window.jspdf.jsPDF)) {
+        await loadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    }
+    if (typeof new window.jspdf.jsPDF().autoTable !== "function") {
+        await loadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+    }
+};
+
+const exportReportPdf = async () => {
+    if (transactions.length === 0) {
+        showWebAlert("Belum ada data transaksi untuk di-export!", "Data Kosong", "info");
+        return;
+    }
+
+    try {
+        await ensurePdfLibraries();
+    } catch (err) {
+        showWebAlert(err.message, "Export PDF Gagal", "error");
+        return;
+    }
+
+    try {
+        const { jsPDF } = window.jspdf;
+        const { rows, totals, byMethod, rp } = prepareReportRows();
+        const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+        const pageW = doc.internal.pageSize.getWidth();
+        const printDate = new Date().toLocaleString("id-ID", { dateStyle: "full", timeStyle: "short" });
+
+        // Banner judul
+        doc.setFillColor(74, 46, 43);
+        doc.rect(0, 0, pageW, 26, "F");
+        doc.setTextColor(255, 243, 224);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(17);
+        doc.text(String(appSettings.storeName || "Sweet Memories").toUpperCase(), 10, 12);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(`${appSettings.address || ""} | Telp: ${appSettings.phone || ""}`, 10, 19, { maxWidth: pageW - 90 });
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(12);
+        doc.text("LAPORAN PENJUALAN", pageW - 10, 12, { align: "right" });
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(`Dicetak: ${printDate} WIB`, pageW - 10, 19, { align: "right" });
+
+        // Kartu ringkasan
+        const cards = [
+            ["Total Transaksi", `${rows.length} transaksi`],
+            ["Total Item Terjual", `${totals.qty} pcs`],
+            ["Total Omzet", rp(totals.total)]
+        ];
+        const cardW = (pageW - 20 - 2 * 6) / 3;
+        cards.forEach(([label, value], i) => {
+            const x = 10 + i * (cardW + 6);
+            doc.setFillColor(255, 243, 205);
+            doc.setDrawColor(140, 109, 31);
+            doc.roundedRect(x, 31, cardW, 15, 2, 2, "FD");
+            doc.setTextColor(90, 68, 64);
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(8);
+            doc.text(label, x + 4, 37);
+            doc.setTextColor(43, 26, 23);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(12);
+            doc.text(value, x + 4, 43.5);
+        });
+
+        const methodText = Object.entries(byMethod)
+            .map(([m, d]) => `${m}: ${rp(d.total)} (${d.count} trx)`)
+            .join("   |   ");
+        doc.setTextColor(90, 68, 64);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(`Metode pembayaran  ->  ${methodText}`, 10, 51);
+
+        doc.autoTable({
+            startY: 55,
+            margin: { left: 10, right: 10, bottom: 14 },
+            theme: "grid",
+            showFoot: "lastPage",
+            head: [["No", "ID", "Tanggal & Waktu", "Pelanggan", "Tipe", "Detail Pesanan", "Qty", "Metode", "Subtotal", "Pajak", "Total Bayar", "Diterima", "Kembalian"]],
+            body: rows.map(r => [
+                r.no,
+                r.id,
+                r.dateTime,
+                r.customer,
+                r.type,
+                r.items.length ? r.items.map(x => "- " + x).join("\n") : "-",
+                `${r.qty} pcs`,
+                r.method,
+                rp(r.subtotal),
+                rp(r.tax),
+                rp(r.total),
+                rp(r.paid),
+                rp(r.change)
+            ]),
+            foot: [[
+                { content: `GRAND TOTAL (${rows.length} Transaksi)`, colSpan: 6, styles: { halign: "right" } },
+                `${totals.qty} pcs`,
+                "",
+                rp(totals.subtotal),
+                rp(totals.tax),
+                rp(totals.total),
+                "",
+                ""
+            ]],
+            styles: { font: "helvetica", fontSize: 7, cellPadding: 1.8, textColor: [43, 26, 23], lineColor: [217, 207, 196], lineWidth: 0.2, valign: "middle" },
+            headStyles: { fillColor: [255, 213, 79], textColor: [43, 26, 23], fontStyle: "bold", halign: "center", lineColor: [140, 109, 31] },
+            footStyles: { fillColor: [74, 46, 43], textColor: [255, 243, 224], fontStyle: "bold", halign: "right" },
+            alternateRowStyles: { fillColor: [251, 246, 238] },
+            columnStyles: {
+                0: { cellWidth: 9, halign: "center" },
+                1: { cellWidth: 14, halign: "center", fontStyle: "bold" },
+                2: { cellWidth: 24, halign: "center" },
+                3: { cellWidth: 26 },
+                4: { cellWidth: 22, halign: "center" },
+                5: { cellWidth: 66 },
+                6: { cellWidth: 11, halign: "center" },
+                7: { cellWidth: 14, halign: "center" },
+                8: { cellWidth: 20, halign: "right" },
+                9: { cellWidth: 14, halign: "right" },
+                10: { cellWidth: 20, halign: "right", fontStyle: "bold" },
+                11: { cellWidth: 20, halign: "right" },
+                12: { cellWidth: 17, halign: "right" }
+            }
+        });
+
+        // Nomor halaman
+        const pageCount = doc.getNumberOfPages();
+        const pageH = doc.internal.pageSize.getHeight();
+        for (let i = 1; i <= pageCount; i++) {
+            doc.setPage(i);
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(7.5);
+            doc.setTextColor(125, 100, 94);
+            doc.text(`${appSettings.storeName || "Sweet Memories"} - Laporan Penjualan`, 10, pageH - 6);
+            doc.text(`Halaman ${i} dari ${pageCount}`, pageW - 10, pageH - 6, { align: "right" });
+        }
+
+        doc.save(`Laporan_SweetMemories_${new Date().toISOString().slice(0, 10)}.pdf`);
+        playSound("success");
+    } catch (err) {
+        showWebAlert("Terjadi kesalahan saat membuat PDF: " + err.message, "Export PDF Gagal", "error");
+    }
 };
 
 const initEventListeners = () => {
@@ -1847,9 +2809,13 @@ const initEventListeners = () => {
         updateCartUI();
     });
 
-    const submitOrderToPending = () => {
-        if (cart.length === 0) return;
+    const submitOrderToPending = async () => {
+        if (cart.length === 0 || isSubmittingOrder) return;
         if (!validateCustomerNameRequired()) return;
+
+        isSubmittingOrder = true;
+        const queueNo = cartQueueNo || await getNextQueueNumber();
+        isSubmittingOrder = false;
 
         const now = new Date();
         const custInput = document.getElementById("customerName");
@@ -1858,7 +2824,9 @@ const initEventListeners = () => {
         const total = subtotal + (subtotal * (appSettings.taxRate / 100)) + appSettings.serviceFee;
 
         const newOrder = {
-            id: "PEND-" + Date.now().toString().slice(-4),
+            id: String(queueNo),
+            uid: makeUid(),
+            queueNo,
             time: now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
             customer,
             type: currentOrderType,
@@ -1876,7 +2844,7 @@ const initEventListeners = () => {
                     if (window.innerWidth <= 768) closeMobileDrawers();
                     if (!isAdmin) {
                         showWebAlert(
-                            "Pesanan masuk ke Antrean Pending! Silakan konfirmasi via WhatsApp & unduh bukti pesanan untuk dicek Admin.",
+                            `Pesanan masuk ke Antrean Pending dengan nomor #${queueNo}! Silakan konfirmasi via WhatsApp & unduh bukti pesanan untuk dicek Admin.`,
                             "Pesanan Pending Terkirim",
                             "success"
                         );
@@ -1897,7 +2865,7 @@ const initEventListeners = () => {
             updatePendingUI();
             if (!isAdmin) {
                 showWebAlert(
-                    "Pesanan masuk ke Antrean Pending! Silakan konfirmasi via WhatsApp & unduh bukti pesanan untuk dicek Admin.",
+                    `Pesanan masuk ke Antrean Pending dengan nomor #${queueNo}! Silakan konfirmasi via WhatsApp & unduh bukti pesanan untuk dicek Admin.`,
                     "Pesanan Pending Terkirim",
                     "success"
                 );
@@ -1978,7 +2946,7 @@ const initEventListeners = () => {
                 paidAt: Date.now()
             });
         }
-        showWebToast("Pembayaran QRIS berhasil diterima! Mencetak struk...", "Pembayaran Berhasil", "success");
+        showWebToast("Pembayaran QRIS berhasil diterima! Mencetak struk...", "Pembayaran Berhasil", "success", "cash");
 
         setTimeout(() => {
             const btnPay = document.getElementById("btnConfirmPay");
@@ -2015,8 +2983,8 @@ const initEventListeners = () => {
         });
     });
 
-    on("btnConfirmPay", "click", () => {
-        if (!isAdmin) return;
+    on("btnConfirmPay", "click", async () => {
+        if (!isAdmin || isProcessingPayment) return;
         if (!validateCustomerNameRequired()) return;
 
         const custInput = document.getElementById("customerName");
@@ -2045,16 +3013,32 @@ const initEventListeners = () => {
             changeAmount = paidAmount - grandTotal;
         }
 
+        const shortages = findStockShortage(cart);
+        if (shortages.length > 0) {
+            showWebAlert(
+                "Stok tidak mencukupi: " + shortages.map(s => `${s.name} (sisa ${s.have}, diminta ${s.need})`).join(", "),
+                "Stok Tidak Cukup",
+                "error"
+            );
+            return;
+        }
+
+        isProcessingPayment = true;
+        const queueNo = cartQueueNo || await getNextQueueNumber();
+        isProcessingPayment = false;
+
         const now = new Date();
         const trx = {
-            id: "SM-" + Date.now().toString().slice(-4),
+            id: String(queueNo),
+            uid: makeUid(),
+            queueNo,
             time: now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
             date: now.toLocaleDateString('id-ID'),
             cashier: appSettings.cashierName || "Joee",
             customer,
             type: currentOrderType,
             method: payMethod,
-            items: cart.map(item => ({ id: item.id, name: item.name, price: Number(item.price), qty: Number(item.qty), category: item.category })),
+            items: cart.map(item => ({ id: item.id, productId: resolveProductIdFromItem(item), name: item.name, price: Number(item.price), qty: Number(item.qty), category: item.category })),
             subtotal,
             tax,
             total: grandTotal,
@@ -2062,6 +3046,7 @@ const initEventListeners = () => {
             change: changeAmount
         };
 
+        deductStockForItems(cart);
         transactions.unshift(trx);
         persistTransactions();
         syncAllViews();
@@ -2080,6 +3065,7 @@ const initEventListeners = () => {
         if (pm) pm.classList.remove("active");
         if (window.innerWidth <= 768) closeMobileDrawers();
 
+        if (payMethod === "Cash") playSound("cash");
         showReceiptModal(trx);
         if (appSettings.autoPrint) {
             if (btPrinterCharacteristic && btPrinterCharacteristic.service && btPrinterCharacteristic.service.device.gatt.connected) {
@@ -2109,6 +3095,7 @@ const initEventListeners = () => {
                 name: `${selectedCustomProduct.name} (${chosenType})`,
                 price: Number(config.fixedPrice || selectedCustomProduct.price),
                 category: selectedCustomProduct.category,
+                productId: selectedCustomProduct.id,
                 img: selectedCustomProduct.img
             });
         } else {
@@ -2121,6 +3108,7 @@ const initEventListeners = () => {
                 name: `${selectedCustomProduct.name} (${opt.dataset.name})`,
                 price: parseFloat(opt.value),
                 category: selectedCustomProduct.category,
+                productId: selectedCustomProduct.id,
                 img: selectedCustomProduct.img
             });
         }
@@ -2168,6 +3156,9 @@ const initEventListeners = () => {
         const price = parseFloat(document.getElementById("editProductPrice").value) || 0;
         const type = document.getElementById("editProductType").value;
         const img = document.getElementById("editProductImg").value.trim() || "pict/logo/LOGO.png";
+        const stockRaw = (document.getElementById("editProductStock")?.value ?? "").trim();
+        const stockParsed = parseInt(stockRaw, 10);
+        const stock = (stockRaw === "" || isNaN(stockParsed)) ? null : Math.max(0, stockParsed);
 
         if (!name) {
             showWebAlert("Nama produk wajib diisi!", "Input Tidak Lengkap", "error");
@@ -2228,6 +3219,8 @@ const initEventListeners = () => {
                     ...(isCustom ? { customKey } : {})
                 };
                 if (!isCustom) delete menuItems[idx].customKey;
+                if (stock === null) delete menuItems[idx].stock;
+                else menuItems[idx].stock = stock;
             }
         } else {
             const maxId = menuItems.reduce((m, p) => Math.max(m, Number(p.id) || 0), 0);
@@ -2240,6 +3233,7 @@ const initEventListeners = () => {
                 isCustom,
                 ...(isCustom ? { customKey } : {})
             };
+            if (stock !== null) newProd.stock = stock;
             menuItems.push(newProd);
         }
 
@@ -2291,6 +3285,10 @@ const initEventListeners = () => {
         appSettings.receiptFooter = getVal("cfgReceiptFooter");
         const ap = document.getElementById("cfgAutoPrint");
         appSettings.autoPrint = ap ? ap.checked : true;
+        const sndCfg = document.getElementById("cfgSoundEnabled");
+        appSettings.soundEnabled = sndCfg ? sndCfg.checked : true;
+        const volCfg = document.getElementById("cfgSoundVolume");
+        appSettings.soundVolume = volCfg ? Number(volCfg.value) : 70;
 
         localStorage.setItem("sweet_memories_settings", JSON.stringify(appSettings));
         if (db) db.ref("sweet_memories/settings").set(appSettings);
@@ -2319,166 +3317,14 @@ const initEventListeners = () => {
         a.remove();
     });
 
-    on("btnExportExcel", "click", () => {
-        if (transactions.length === 0) {
-            showWebAlert("Belum ada data transaksi untuk di-export!", "Data Kosong", "info");
-            return;
-        }
-
-        const formatRpClean = (num) => "Rp " + (Number(num) || 0).toLocaleString("id-ID");
-
-        let totalOmsetKeseluruhan = 0;
-        let totalItemTerjual = 0;
-
-        const rowsHTML = transactions.map((t, index) => {
-            const itemsList = Array.isArray(t.items) ? t.items : [];
-            const detailPesanan = itemsList.length > 0
-                ? itemsList.map(i => `• ${i.name} (${i.qty}x @ ${formatRpClean(i.price)})`).join("<br>")
-                : "-";
-            const qtyTotalTrx = itemsList.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
-
-            totalOmsetKeseluruhan += Number(t.total) || 0;
-            totalItemTerjual += qtyTotalTrx;
-
-            const rowBg = index % 2 === 1 ? "#FFFDF7" : "#FFFFFF";
-
-            return `
-                <tr style="background-color: ${rowBg};">
-                    <td style="text-align: center;">${index + 1}</td>
-                    <td style="text-align: center; font-weight: bold;">${t.id}</td>
-                    <td style="text-align: center;">${t.date} ${t.time}</td>
-                    <td>${t.customer}</td>
-                    <td style="text-align: center;">${t.type}</td>
-                    <td style="line-height: 1.5;">${detailPesanan}</td>
-                    <td style="text-align: center; font-weight: bold;">${qtyTotalTrx} pcs</td>
-                    <td style="text-align: center;">${t.method}</td>
-                    <td style="text-align: right;">${formatRpClean(t.subtotal ?? t.total)}</td>
-                    <td style="text-align: right;">${formatRpClean(t.tax ?? 0)}</td>
-                    <td style="text-align: right; font-weight: bold; color: #3E2421;">${formatRpClean(t.total)}</td>
-                    <td style="text-align: right;">${formatRpClean(t.paid ?? t.total)}</td>
-                    <td style="text-align: right;">${formatRpClean(t.change ?? 0)}</td>
-                </tr>
-            `;
-        }).join("");
-
-        const printDate = new Date().toLocaleString("id-ID", {
-            dateStyle: "full",
-            timeStyle: "short"
-        });
-
-        const excelTemplate = `
-            <html xmlns:o="urn:schemas-microsoft-com:office:office"
-                  xmlns:x="urn:schemas-microsoft-com:office:excel"
-                  xmlns="http://www.w3.org/TR/REC-html40">
-            <head>
-                <meta charset="UTF-8">
-                <!--[if gte mso 9]>
-                <xml>
-                    <x:ExcelWorkbook>
-                        <x:ExcelWorksheets>
-                            <x:ExcelWorksheet>
-                                <x:Name>Laporan Penjualan</x:Name>
-                                <x:WorksheetOptions>
-                                    <x:DisplayGridlines/>
-                                </x:WorksheetOptions>
-                            </x:ExcelWorksheet>
-                        </x:ExcelWorksheets>
-                    </x:ExcelWorkbook>
-                </xml>
-                <![endif]-->
-                <style>
-                    body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; }
-                    table { border-collapse: collapse; width: 100%; }
-                    .title-box { font-size: 15pt; font-weight: bold; color: #3E2421; padding: 6px 0; }
-                    .sub-box { font-size: 10pt; color: #555555; padding-bottom: 10px; }
-                    th {
-                        background-color: #FFD54F;
-                        color: #2B1A17;
-                        font-weight: bold;
-                        border: 1px solid #8C6D1F;
-                        padding: 12px 14px;
-                        text-align: center;
-                        vertical-align: middle;
-                        font-size: 11pt;
-                    }
-                    td {
-                        border: 1px solid #CFC6BC;
-                        padding: 10px 14px;
-                        vertical-align: top;
-                        mso-number-format: "\\@";
-                    }
-                    .total-footer td {
-                        background-color: #FFF3CD;
-                        font-weight: bold;
-                        border: 1px solid #8C6D1F;
-                        padding: 11px 14px;
-                        font-size: 11pt;
-                    }
-                </style>
-            </head>
-            <body>
-                <table>
-                    <tr>
-                        <td colspan="13" style="border: none; padding: 4px 0;" class="title-box">
-                            LAPORAN PENJUALAN - ${appSettings.storeName.toUpperCase()}
-                        </td>
-                    </tr>
-                    <tr>
-                        <td colspan="13" style="border: none; padding: 0 0 12px 0;" class="sub-box">
-                            ${appSettings.address} | Telp: ${appSettings.phone} • Dicetak pada: ${printDate} WIB
-                        </td>
-                    </tr>
-                    <thead>
-                        <tr>
-                            <th style="width: 45px;">No</th>
-                            <th style="width: 100px;">ID Transaksi</th>
-                            <th style="width: 145px;">Tanggal & Waktu</th>
-                            <th style="width: 165px;">Nama Pelanggan</th>
-                            <th style="width: 125px;">Tipe Pelanggan</th>
-                            <th style="width: 310px;">Detail Pesanan (Menu & Jumlah)</th>
-                            <th style="width: 95px;">Total Qty</th>
-                            <th style="width: 95px;">Metode</th>
-                            <th style="width: 120px;">Subtotal</th>
-                            <th style="width: 100px;">Pajak</th>
-                            <th style="width: 130px;">Total Bayar</th>
-                            <th style="width: 130px;">Uang Diterima</th>
-                            <th style="width: 120px;">Kembalian</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${rowsHTML}
-                    </tbody>
-                    <tfoot>
-                        <tr class="total-footer">
-                            <td colspan="6" style="text-align: right;">GRAND TOTAL (${transactions.length} Transaksi)</td>
-                            <td style="text-align: center;">${totalItemTerjual} pcs</td>
-                            <td></td>
-                            <td></td>
-                            <td></td>
-                            <td style="text-align: right;">${formatRpClean(totalOmsetKeseluruhan)}</td>
-                            <td colspan="2"></td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </body>
-            </html>
-        `;
-
-        const blob = new Blob(["\uFEFF" + excelTemplate], {
-            type: "application/vnd.ms-excel;charset=utf-8;"
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `Laporan_SweetMemories_${new Date().toISOString().slice(0, 10)}.xls`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-    });
+    on("btnExportExcel", "click", exportReportExcel);
+    on("btnExportPdf", "click", exportReportPdf);
 };
 
 document.addEventListener("DOMContentLoaded", () => {
+    injectEnhancementUI();
+    queueCounter = Number(localStorage.getItem(QUEUE_LOCAL_KEY)) || 0;
+    updateQueueCounterLabel();
     renderSidebarCopyright();
     initEventListeners();
     loadSettings();
