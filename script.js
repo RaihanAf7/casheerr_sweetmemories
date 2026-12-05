@@ -467,6 +467,310 @@ const syncEnhancementControls = () => {
     if (vol) vol.value = Number(appSettings.soundVolume ?? 70);
     if (volLabel) volLabel.textContent = `${Number(appSettings.soundVolume ?? 70)}%`;
     updateQueueCounterLabel();
+    applyEventClosedState();
+};
+
+// ==========================================================================
+// STATUS EVENT: LAYAR "EVENT SELESAI" UNTUK MODE TAMU (ON/OFF DARI PENGATURAN ADMIN)
+// ==========================================================================
+const DEFAULT_EVENT_MESSAGE = "Bazar kami sudah selesai dan pemesanan telah ditutup. Terima kasih sudah mampir, berbelanja, dan menjadi bagian dari cerita Sweet Memories!";
+let eventPreview = false;
+let eventOverlayEl = null;
+let eventRibbonEl = null;
+let eventOverlayWasShown = false;
+
+const injectEventClosedStyles = () => {
+    if (document.getElementById("eventClosedStyles")) return;
+    const style = document.createElement("style");
+    style.id = "eventClosedStyles";
+    style.textContent = `
+        html.event-closed-lock, html.event-closed-lock body { overflow: hidden; }
+        html.event-closed-lock #promoPosterModal { display: none !important; }
+        #eventClosedOverlay { position: fixed; inset: 0; z-index: 900; display: none; overflow: hidden; overscroll-behavior: none; touch-action: none;
+            background: radial-gradient(1200px 700px at 15% 10%, #7A4A3E 0%, transparent 60%), radial-gradient(900px 600px at 90% 95%, #5C3830 0%, transparent 60%), linear-gradient(160deg, #2D1916 0%, #4A2E2B 55%, #38211F 100%); }
+        #eventClosedOverlay.show { display: block; animation: ecFadeIn 0.5s ease both; }
+        #eventClosedOverlay .ec-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+        #eventClosedOverlay .ec-stage { position: absolute; inset: 0; display: flex; padding: 20px 16px 56px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+        #eventClosedOverlay .ec-glow { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.45; pointer-events: none; }
+        #eventClosedOverlay .ec-glow-a { width: 340px; height: 340px; background: #FFD54F; top: -90px; right: -70px; animation: ecDrift 11s ease-in-out infinite alternate; }
+        #eventClosedOverlay .ec-glow-b { width: 300px; height: 300px; background: #C97B63; bottom: -100px; left: -80px; animation: ecDrift 13s ease-in-out infinite alternate-reverse; }
+        #eventClosedOverlay .ec-sparks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+        #eventClosedOverlay .ec-spark { position: absolute; bottom: -20px; border-radius: 50%; background: #FFD54F; box-shadow: 0 0 10px 2px rgba(255, 213, 79, 0.65); opacity: 0; animation: ecRise linear infinite; }
+        #eventClosedOverlay .ec-card { position: relative; width: min(100%, 440px); margin: auto; text-align: center; padding: 30px 26px 24px; border-radius: 26px; outline: none;
+            background: linear-gradient(180deg, #FFFBF4 0%, #FBF1E4 100%); color: #2D1916;
+            border: 1px solid rgba(255, 213, 79, 0.55); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45), 0 0 0 6px rgba(255, 213, 79, 0.08);
+            animation: ecCardIn 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.1) 0.1s both; }
+        #eventClosedOverlay .ec-logo-wrap { width: 88px; height: 88px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center; background: #FFFBF4;
+            border: 3px solid #FFD54F; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3); animation: ecFloat 4.5s ease-in-out infinite; }
+        #eventClosedOverlay .ec-logo { width: 68px; height: 68px; object-fit: contain; border-radius: 50%; }
+        #eventClosedOverlay .ec-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-size: 0.74rem; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase;
+            color: #FFF3E0; background: linear-gradient(135deg, #4A2E2B, #7A4A3E); box-shadow: 0 6px 14px rgba(74, 46, 43, 0.3); }
+        #eventClosedOverlay h1 { margin: 16px 0 0; font-family: Georgia, "Times New Roman", serif; font-weight: 700; font-size: clamp(1.7rem, 6.2vw, 2.2rem); line-height: 1.15; color: #4A2E2B; }
+        #eventClosedOverlay h1 span { background: linear-gradient(100deg, #9E5E4E 0%, #D99A2B 40%, #9E5E4E 80%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ecShimmer 4s linear infinite; }
+        #eventClosedOverlay .ec-divider { display: flex; align-items: center; gap: 12px; margin: 16px auto 14px; width: 70%; color: #D99A2B; font-size: 0.8rem; }
+        #eventClosedOverlay .ec-divider::before, #eventClosedOverlay .ec-divider::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #D9B77A, transparent); }
+        #eventClosedOverlay .ec-msg { font-size: 0.95rem; line-height: 1.65; color: #6B514B; margin: 0 auto; max-width: 36ch; white-space: pre-line; }
+        #eventClosedOverlay .ec-chips { display: flex; justify-content: center; gap: 8px; margin: 18px 0 20px; }
+        #eventClosedOverlay .ec-chips span { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; color: #4A2E2B; background: #F4EAE1; border: 1px solid #E6D9CE; }
+        #eventClosedOverlay .ec-chips span:first-child { color: #A63C3C; background: rgba(192, 74, 74, 0.1); border-color: rgba(192, 74, 74, 0.25); }
+        #eventClosedOverlay .ec-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; width: 100%; padding: 13px 18px; border-radius: 14px; text-decoration: none; font-weight: 800; font-size: 0.92rem; color: #2D1916;
+            background: linear-gradient(135deg, #FFD54F, #F2B632); box-shadow: 0 10px 22px rgba(217, 154, 43, 0.4); transition: transform 0.16s ease, box-shadow 0.16s ease; }
+        #eventClosedOverlay .ec-btn:hover { transform: translateY(-2px); box-shadow: 0 14px 26px rgba(217, 154, 43, 0.5); }
+        #eventClosedOverlay .ec-foot { margin-top: 18px; display: grid; gap: 2px; font-size: 0.74rem; color: #8C746D; }
+        #eventClosedOverlay .ec-foot strong { color: #4A2E2B; font-size: 0.82rem; letter-spacing: 0.4px; }
+        #eventClosedOverlay .ec-admin { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: transparent; border: none; cursor: pointer; font: inherit; font-size: 0.72rem; font-weight: 600;
+            color: rgba(255, 243, 224, 0.55); padding: 8px 14px; border-radius: 999px; transition: color 0.16s ease, background 0.16s ease; }
+        #eventClosedOverlay .ec-admin:hover { color: #FFF3E0; background: rgba(255, 255, 255, 0.1); }
+        .ec-admin-ribbon { position: fixed; left: 14px; bottom: 14px; z-index: 850; display: none; align-items: center; gap: 9px; padding: 9px 14px; border-radius: 999px; pointer-events: none;
+            font-size: 0.76rem; font-weight: 700; color: #FFF3E0; background: rgba(45, 25, 22, 0.92); border: 1px solid rgba(255, 213, 79, 0.5); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3); }
+        .ec-admin-ribbon.show { display: inline-flex; }
+        .ec-admin-ribbon i { color: #FFD54F; animation: ecPulse 1.8s ease-in-out infinite; }
+        .ec-status-pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; font-size: 0.8rem; font-weight: 800; }
+        .ec-status-pill.on { color: #A63C3C; background: rgba(192, 74, 74, 0.12); border: 1px solid rgba(192, 74, 74, 0.3); }
+        .ec-status-pill.off { color: #3C6B4A; background: rgba(74, 124, 89, 0.12); border: 1px solid rgba(74, 124, 89, 0.3); }
+        @keyframes ecFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes ecCardIn { from { opacity: 0; transform: translateY(26px) scale(0.94); } to { opacity: 1; transform: none; } }
+        @keyframes ecFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+        @keyframes ecShimmer { to { background-position: -220% 0; } }
+        @keyframes ecDrift { from { transform: translate(0, 0) scale(1); } to { transform: translate(30px, 24px) scale(1.12); } }
+        @keyframes ecRise { 0% { transform: translateY(0) scale(0.6); opacity: 0; } 12% { opacity: 0.95; } 100% { transform: translateY(-105vh) scale(1.1); opacity: 0; } }
+        @keyframes ecPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+        @media (max-width: 420px) {
+            #eventClosedOverlay .ec-stage { padding: 16px 14px 52px; }
+            #eventClosedOverlay .ec-card { padding: 26px 20px 20px; border-radius: 22px; }
+            #eventClosedOverlay .ec-logo-wrap { width: 78px; height: 78px; }
+            #eventClosedOverlay .ec-logo { width: 58px; height: 58px; }
+            #eventClosedOverlay .ec-chips span { font-size: 0.68rem; padding: 7px 8px; gap: 5px; }
+            #eventClosedOverlay .ec-msg { font-size: 0.9rem; }
+        }
+        @media (max-height: 620px) {
+            #eventClosedOverlay .ec-logo-wrap { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #eventClosedOverlay *, #eventClosedOverlay { animation: none !important; }
+            .ec-admin-ribbon i { animation: none; }
+            #eventClosedOverlay .ec-spark { display: none; }
+        }
+        @media print { #eventClosedOverlay, .ec-admin-ribbon { display: none !important; } }
+    `;
+    document.head.appendChild(style);
+};
+
+const buildEventClosedOverlay = () => {
+    if (eventOverlayEl) return eventOverlayEl;
+    injectEventClosedStyles();
+
+    const sparks = Array.from({ length: 18 }, () => {
+        const size = 3 + Math.random() * 5;
+        return `<span class="ec-spark" style="left:${(Math.random() * 100).toFixed(1)}%; width:${size.toFixed(1)}px; height:${size.toFixed(1)}px; animation-duration:${(7 + Math.random() * 9).toFixed(1)}s; animation-delay:${(-Math.random() * 14).toFixed(1)}s;"></span>`;
+    }).join("");
+
+    const el = document.createElement("div");
+    el.id = "eventClosedOverlay";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-modal", "true");
+    el.setAttribute("aria-labelledby", "ecTitle");
+    el.innerHTML = `
+        <div class="ec-bg">
+            <div class="ec-glow ec-glow-a"></div>
+            <div class="ec-glow ec-glow-b"></div>
+            <div class="ec-sparks">${sparks}</div>
+        </div>
+        <div class="ec-stage">
+        <div class="ec-card" tabindex="-1">
+            <div class="ec-logo-wrap">
+                <img src="pict/logo/LOGO.png" alt="" class="ec-logo" onerror="this.style.display='none'">
+            </div>
+            <span class="ec-pill"><i class="fa-solid fa-flag-checkered"></i> Event Selesai</span>
+            <h1 id="ecTitle">Terima Kasih,<br><span>Sampai Jumpa!</span></h1>
+            <div class="ec-divider"><i class="fa-solid fa-heart"></i></div>
+            <p class="ec-msg" id="ecMessage"></p>
+            <div class="ec-chips">
+                <span><i class="fa-solid fa-ban"></i> Pemesanan ditutup</span>
+                <span><i class="fa-solid fa-mug-hot"></i> Sampai jumpa lagi</span>
+            </div>
+            <a class="ec-btn" id="ecContact" target="_blank" rel="noopener" style="display:none;">
+                <i class="fa-brands fa-whatsapp"></i> Hubungi Kami
+            </a>
+            <div class="ec-foot">
+                <strong id="ecStore"></strong>
+                <span id="ecSlogan"></span>
+            </div>
+        </div>
+        </div>
+        <button type="button" class="ec-admin" id="ecAdminBtn"></button>
+    `;
+    document.body.appendChild(el);
+
+    el.querySelector("#ecAdminBtn").addEventListener("click", () => {
+        if (eventPreview) {
+            eventPreview = false;
+            applyEventClosedState();
+        } else {
+            const btnAuth = document.getElementById("btnAdminAuth");
+            if (btnAuth) btnAuth.click();
+        }
+    });
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && eventPreview) {
+            eventPreview = false;
+            applyEventClosedState();
+        }
+    });
+
+    eventOverlayEl = el;
+    return el;
+};
+
+const applyEventClosedState = () => {
+    const closed = appSettings.eventClosed === true;
+    const guestLocked = closed && !isAdmin;
+    const showOverlay = guestLocked || (eventPreview && isAdmin);
+
+    // Sinkron kontrol di Pengaturan (Admin)
+    const toggle = document.getElementById("cfgEventClosed");
+    if (toggle) toggle.checked = closed;
+    const msgInput = document.getElementById("cfgEventMessage");
+    if (msgInput && document.activeElement !== msgInput) msgInput.value = appSettings.eventMessage || "";
+    const pill = document.getElementById("eventStatusInfo");
+    if (pill) {
+        pill.className = "ec-status-pill " + (closed ? "on" : "off");
+        pill.innerHTML = closed
+            ? `<i class="fa-solid fa-circle-xmark"></i> Event SELESAI - tamu tidak bisa memesan`
+            : `<i class="fa-solid fa-circle-check"></i> Event BERLANGSUNG - tamu bisa memesan`;
+    }
+
+    // Pita info untuk Admin saat event ditutup
+    if (closed && isAdmin) {
+        if (!eventRibbonEl) {
+            injectEventClosedStyles();
+            eventRibbonEl = document.createElement("div");
+            eventRibbonEl.className = "ec-admin-ribbon";
+            eventRibbonEl.innerHTML = `<i class="fa-solid fa-lock"></i> Event Selesai &bull; Pemesanan tamu ditutup`;
+            document.body.appendChild(eventRibbonEl);
+        }
+        eventRibbonEl.classList.add("show");
+    } else if (eventRibbonEl) {
+        eventRibbonEl.classList.remove("show");
+    }
+
+    // Poster promo tidak boleh muncul di balik/di atas layar Event Selesai
+    if (showOverlay) {
+        const closePoster = () => {
+            const closeBtn = document.getElementById("btnClosePromoModal");
+            if (closeBtn) closeBtn.click();
+            const pm = document.getElementById("promoPosterModal");
+            if (pm) pm.classList.remove("active");
+        };
+        closePoster();
+        setTimeout(closePoster, 700);
+    }
+
+    // Layar "Event Selesai" untuk Tamu (atau pratinjau Admin)
+    if (!showOverlay && !eventOverlayEl) return;
+    const el = buildEventClosedOverlay();
+
+    const setText = (id, text) => { const n = el.querySelector(id); if (n) n.textContent = text; };
+    setText("#ecMessage", (appSettings.eventMessage || "").trim() || DEFAULT_EVENT_MESSAGE);
+    setText("#ecStore", appSettings.storeName || "Sweet Memories");
+    setText("#ecSlogan", appSettings.slogan || "");
+    setText("#ecAdminBtn", eventPreview ? "Tutup Pratinjau (Esc)" : "Login Admin");
+
+    const contact = el.querySelector("#ecContact");
+    const digits = String(appSettings.phone || "").replace(/\D/g, "");
+    if (contact) {
+        if (digits.length >= 8) {
+            const wa = digits.startsWith("0") ? "62" + digits.slice(1) : digits;
+            contact.href = `https://wa.me/${wa}?text=${encodeURIComponent("Halo " + (appSettings.storeName || "Sweet Memories") + ", saya ingin bertanya setelah event selesai.")}`;
+            contact.style.display = "";
+        } else {
+            contact.style.display = "none";
+        }
+    }
+
+    el.classList.toggle("show", showOverlay);
+    document.documentElement.classList.toggle("event-closed-lock", showOverlay);
+    if (showOverlay && !eventOverlayWasShown) {
+        const card = el.querySelector(".ec-card");
+        if (card) card.focus({ preventScroll: true });
+    }
+    eventOverlayWasShown = showOverlay;
+};
+
+// Simpan perubahan status event langsung (tanpa menunggu tombol Simpan) agar tamu ikut berubah real-time
+const saveEventSetting = (patch) => {
+    if (!isAdmin) return;
+    Object.assign(appSettings, patch);
+    try { localStorage.setItem("sweet_memories_settings", JSON.stringify(appSettings)); } catch (e) {}
+    if (db) db.ref("sweet_memories/settings").update(patch);
+    applyEventClosedState();
+};
+
+const injectEventStatusUI = () => {
+    const tabData = document.querySelector('.setting-tab[data-tab="tab-data"]');
+    const panelData = document.getElementById("tab-data");
+    if (!tabData || !panelData || document.getElementById("tab-event")) return;
+
+    const tabBtn = document.createElement("button");
+    tabBtn.className = "setting-tab";
+    tabBtn.dataset.tab = "tab-event";
+    tabBtn.innerHTML = `<i class="fa-solid fa-flag-checkered"></i> Status Event`;
+    tabData.insertAdjacentElement("beforebegin", tabBtn);
+
+    const panel = document.createElement("div");
+    panel.className = "setting-panel";
+    panel.id = "tab-event";
+    panel.innerHTML = `
+        <h3>Status Event</h3>
+        <div class="form-grid">
+            <div class="form-group full-width">
+                <span id="eventStatusInfo" class="ec-status-pill off"></span>
+            </div>
+            <div class="form-group full-width">
+                <div class="switch-group">
+                    <span>
+                        <strong>Event Selesai (Tutup Pemesanan)</strong><br>
+                        <small style="color: var(--text-secondary);">Jika aktif, Mode Tamu menampilkan layar "Event Selesai" dan tidak bisa memesan. Admin tetap bekerja normal.</small>
+                    </span>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="cfgEventClosed">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-group full-width">
+                <label>Pesan untuk Tamu <small style="font-weight:400; opacity:0.75;">(kosongkan = pesan bawaan)</small></label>
+                <textarea id="cfgEventMessage" class="input-meta" rows="3" maxlength="220" style="resize: vertical;" placeholder="${DEFAULT_EVENT_MESSAGE}"></textarea>
+            </div>
+            <div class="form-group full-width">
+                <button type="button" class="btn-secondary" id="btnPreviewEventClosed" style="width:auto; padding:9px 16px;">
+                    <i class="fa-solid fa-eye"></i> Pratinjau Tampilan Tamu
+                </button>
+                <small style="display:block; margin-top:8px; color: var(--text-secondary);">Perubahan status event langsung aktif di semua perangkat tamu, tanpa perlu menekan tombol Simpan.</small>
+            </div>
+        </div>
+    `;
+    panelData.insertAdjacentElement("beforebegin", panel);
+
+    panel.querySelector("#cfgEventClosed").addEventListener("change", (e) => {
+        if (!isAdmin) { e.target.checked = appSettings.eventClosed === true; return; }
+        const closed = e.target.checked;
+        saveEventSetting({ eventClosed: closed });
+        showWebToast(
+            closed ? "Event ditandai SELESAI. Tamu tidak bisa memesan lagi." : "Event dibuka kembali. Tamu bisa memesan.",
+            "Status Event",
+            closed ? "info" : "success"
+        );
+    });
+    panel.querySelector("#cfgEventMessage").addEventListener("change", (e) => {
+        saveEventSetting({ eventMessage: e.target.value.trim() });
+    });
+    panel.querySelector("#btnPreviewEventClosed").addEventListener("click", () => {
+        eventPreview = true;
+        applyEventClosedState();
+    });
+
+    applyEventClosedState();
 };
 
 const injectEnhancementUI = () => {
@@ -1755,6 +2059,7 @@ const loadSettings = () => {
 };
 
 const syncAllViews = () => {
+    applyEventClosedState();
     renderMenu();
     updateHistoryTable();
     updateReportSummary();
@@ -3460,6 +3765,7 @@ const initEventListeners = () => {
 
 document.addEventListener("DOMContentLoaded", () => {
     injectEnhancementUI();
+    injectEventStatusUI();
     queueCounter = Number(localStorage.getItem(QUEUE_LOCAL_KEY)) || 0;
     updateQueueCounterLabel();
     renderSidebarCopyright();
